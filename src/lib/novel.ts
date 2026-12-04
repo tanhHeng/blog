@@ -25,12 +25,17 @@ export interface ChapterSection {
 }
 
 export interface Chapter {
+  /** `v<volume>-ch<NN>`, also the chapter's deep-link hash on `/novel`. */
   id: string
   volume: string
   number: string
   name: string
   html: string
   sections: ChapterSection[]
+  /** The chapter's first sentence, shown in the contents overview. */
+  excerpt: string
+  /** Characters of text, whitespace excluded. */
+  length: number
 }
 
 export interface CharacterField {
@@ -66,6 +71,14 @@ const textOf = (html: string) =>
     .replace(/<[^>]+>/g, "")
     .replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, name: string) => entities[name])
     .trim()
+
+/** The first sentence of the first paragraph, its closing quote included. */
+const firstSentence = (html: string) => {
+  const paragraph = textOf(html.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? "")
+  return paragraph.match(/^[\s\S]*?[。！？…]+[”」』"]?/)?.[0] ?? paragraph
+}
+
+const lengthOf = (html: string) => textOf(html).replace(/\s/g, "").length
 
 /** Nests the compiled draft by heading level (h1 → h3); text before a heading belongs to its parent. */
 function outline(html: string) {
@@ -142,26 +155,36 @@ export const title = field(book, "title")
 export const tagline = field(book, "tagline")
 
 const prologueFile = part("prologue.md")
+const prologueHtml = await prologueFile.compiledContent()
 export const prologue = {
   title: field(prologueFile, "title"),
-  html: await prologueFile.compiledContent(),
+  html: prologueHtml,
+  excerpt: firstSentence(prologueHtml),
+  length: lengthOf(prologueHtml),
 }
 
 export const chapters: Chapter[] = await Promise.all(
   Object.entries(parts)
-    .filter(([path]) => /\/volume-[^/]+\/[^/]+\.md$/.test(path))
-    .map(([, file]) => file)
-    .sort((a, b) => Number(field(a, "chapter")) - Number(field(b, "chapter")))
-    .map(async (file) => {
-      const number = String(Number(field(file, "chapter"))).padStart(2, "0")
-      const body = outline(await file.compiledContent())
+    .map(([path, file]) => ({
+      volume: Number(path.match(/\/volume-(\d+)\/[^/]+\.md$/)?.[1]),
+      file,
+    }))
+    .filter(({ volume }) => !Number.isNaN(volume))
+    .map(({ volume, file }) => ({ volume, chapter: Number(field(file, "chapter")), file }))
+    .sort((a, b) => a.volume - b.volume || a.chapter - b.chapter)
+    .map(async ({ volume, chapter, file }) => {
+      const number = String(chapter).padStart(2, "0")
+      const html = await file.compiledContent()
+      const body = outline(html)
       return {
-        id: `chapter-${number}`,
+        id: `v${volume}-ch${number}`,
         volume: field(file, "volume"),
         number: `Chapter ${number}`,
         name: field(file, "title"),
         html: body.html,
         sections: body.children.map((section) => ({ title: section.title, html: section.html })),
+        excerpt: firstSentence(html),
+        length: lengthOf(html),
       }
     }),
 )
@@ -183,8 +206,10 @@ export const codex = {
   ),
 }
 
+const worldHtml = await worldFile.compiledContent()
 export const world = {
   title: field(worldFile, "title"),
   label: field(worldFile, "label"),
-  html: await worldFile.compiledContent(),
+  html: worldHtml,
+  excerpt: firstSentence(worldHtml),
 }
