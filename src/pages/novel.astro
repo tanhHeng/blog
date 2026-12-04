@@ -739,7 +739,8 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     // Pointer parallax moves inner layers so it never fights the camera transition; hotspots share it to stay pinned.
     let driftFrame = 0;
     scope.listen(window, 'pointermove', (event) => {
-      if (event.pointerType !== 'mouse' || reducedMotion.matches || driftFrame) return;
+      // A sheet freezes the meadow behind it (see `easeVideo`), the parallax with it.
+      if (event.pointerType !== 'mouse' || reducedMotion.matches || driftFrame || panelOpen()) return;
       // Measured in the event and written in the frame's write phase.
       const dx = (event.clientX / window.innerWidth - 0.5) * -18;
       const dy = (event.clientY / window.innerHeight - 0.5) * -12;
@@ -802,9 +803,45 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     const storedRead = loadStored(readKey);
     const read = new Set<string>(Array.isArray(storedRead) ? storedRead.filter((entry) => readingOrder.includes(entry)) : []);
 
+    // While a sheet is up, the meadow slows to a still frame and stops decoding: behind the dimmed backdrop the
+    // 2K video costs much and shows little. It speeds back up as the last sheet starts closing, unless the
+    // reader paused it. Slowing eases out over `playbackRate`; Chrome rejects rates under 1/16, so the stop
+    // itself is a `pause()`.
+    const minRate = 0.0625;
+    let rateFrame = 0;
+    const easeVideo = (to: 0 | 1, duration: number) => {
+      scope.cancelFrame(rateFrame);
+      rateFrame = 0;
+      if (root.classList.contains('is-paused')) return;
+      if (to === 1 && video.paused) {
+        video.playbackRate = minRate;
+        void video.play().catch(() => setPlaying(false));
+      }
+      // Not yet started (a deep link opens a sheet before autoplay kicks in): `pause()` also cancels autoplay.
+      if (to === 0 && video.paused) {
+        video.pause();
+        return;
+      }
+      const from = video.playbackRate;
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min((now - start) / duration, 1);
+        const eased = 1 - (1 - t) ** 3;
+        video.playbackRate = Math.max(from + (to - from) * eased, minRate);
+        if (t < 1) {
+          rateFrame = scope.frame(step);
+          return;
+        }
+        rateFrame = 0;
+        if (to === 0) video.pause();
+      };
+      rateFrame = scope.frame(step);
+    };
+
     // Plays the exit animation before `close()`, which would otherwise drop the sheet instantly.
     const closePanel = (panel: HTMLDialogElement) => {
       if (!panel.open || panel.classList.contains('is-closing')) return;
+      if (!panels.some((other) => other !== panel && other.open)) easeVideo(1, 900);
       if (reducedMotion.matches) {
         panel.close();
         return;
@@ -883,6 +920,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
         panel.classList.toggle('is-switching', previous !== undefined);
         panel.showModal();
         if (panel === chaptersPanel) restoreChapterScroll();
+        if (!previous) easeVideo(0, 1200);
       }
       if (id === 'index') renderOverview();
       if (panel === chaptersPanel || panel === prologuePanel) scheduleTrack(panel);
@@ -1207,6 +1245,9 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
 
     const setPlaying = (playing: boolean) => {
+      scope.cancelFrame(rateFrame);
+      rateFrame = 0;
+      video.playbackRate = 1;
       if (playing) void video.play().catch(() => setPlaying(false));
       else video.pause();
       motionToggle.setAttribute('aria-pressed', String(!playing));
