@@ -293,6 +293,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       <header class="panel-header">
         <p class="panel-kicker">01 <span>/</span> Prologue</p>
         <h2 class="panel-title" id="panel-prologue-title">{prologue.title}</h2>
+        <button class="panel-back" type="button" data-open-panel="index" data-view-all aria-label="返回目录"><span>Contents</span></button>
         <button class="panel-close" type="button" data-panel-close aria-label="关闭"></button>
       </header>
       <div class="panel-body" data-panel-body>
@@ -306,6 +307,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       <header class="panel-header">
         <p class="panel-kicker">02 <span>/</span> Chapters</p>
         <h2 class="panel-title" id="panel-chapters-title">{chapters[0].volume}</h2>
+        <button class="panel-back" type="button" data-open-panel="index" data-view-all aria-label="返回目录"><span>Contents</span></button>
         <button class="panel-close" type="button" data-panel-close aria-label="关闭"></button>
       </header>
       <div class="panel-body" data-panel-body>
@@ -387,6 +389,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       <header class="panel-header">
         <p class="panel-kicker">03 <span>/</span> Codex</p>
         <h2 class="panel-title" id="panel-codex-title">{codex.title}</h2>
+        <button class="panel-back" type="button" data-open-panel="index" data-view-all aria-label="返回目录"><span>Contents</span></button>
         <button class="panel-close" type="button" data-panel-close aria-label="关闭"></button>
       </header>
       <div class="panel-body" data-panel-body>
@@ -425,6 +428,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       <header class="panel-header">
         <p class="panel-kicker">04 <span>/</span> {world.label}</p>
         <h2 class="panel-title" id="panel-world-title">{world.title}</h2>
+        <button class="panel-back" type="button" data-open-panel="index" data-view-all aria-label="返回目录"><span>Contents</span></button>
         <button class="panel-close" type="button" data-panel-close aria-label="关闭"></button>
       </header>
       <div class="panel-body" data-panel-body>
@@ -841,6 +845,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     // Plays the exit animation before `close()`, which would otherwise drop the sheet instantly.
     const closePanel = (panel: HTMLDialogElement) => {
       if (!panel.open || panel.classList.contains('is-closing')) return;
+      if (panel === chaptersPanel || panel === prologuePanel) track(panel);
       if (!panels.some((other) => other !== panel && other.open)) easeVideo(1, 900);
       if (reducedMotion.matches) {
         panel.close();
@@ -874,15 +879,16 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     const fadeIn: Keyframe[] = [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0)' }];
 
     // Copies of a panel's header and body pinned where they stand, so they can fade out over the next panel
-    // after their own dialog closes (only one modal can be shown). Ids are stripped to keep them unique.
-    const ghostsOf = (panel: HTMLDialogElement) => {
+    // after their own dialog closes (only one modal can be shown). Ids are stripped to keep them unique, and the
+    // header controls both sheets share (`steady`) are left out, as they stay put.
+    const ghostsOf = (panel: HTMLDialogElement, steady: string) => {
       const panelRect = panel.getBoundingClientRect();
       return Array.from(panel.querySelectorAll<HTMLElement>(':scope > .panel-header, :scope > [data-panel-body]')).map((part) => {
         const rect = part.getBoundingClientRect();
         const ghost = part.cloneNode(true) as HTMLElement;
         ghost.removeAttribute('data-panel-body');
         ghost.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
-        ghost.querySelector('.panel-close')?.remove();
+        ghost.querySelectorAll(steady).forEach((control) => control.remove());
         Object.assign(ghost.style, {
           position: 'absolute',
           top: `${rect.top - panelRect.top}px`,
@@ -910,8 +916,12 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       const panel = document.getElementById(`panel-${id}`);
       if (!(panel instanceof HTMLDialogElement)) return;
       const previous = panels.find((other) => other !== panel && other.open);
+      // Saves the reading place now: the pending note would find its sheet already closed.
+      if (previous === chaptersPanel || previous === prologuePanel) track(previous);
+      // Header controls that stand on both sheets stay put through the cross-fade.
+      const steady = previous?.querySelector('.panel-back') && panel.querySelector('.panel-back') ? '.panel-close, .panel-back' : '.panel-close';
       // Measured before the contents list leaves it, which reflows a narrow sheet.
-      const ghosts = previous && !reducedMotion.matches ? ghostsOf(previous) : [];
+      const ghosts = previous && !reducedMotion.matches ? ghostsOf(previous, steady) : [];
       if (contents) panel.append(contents);
       for (const other of panels) {
         if (other !== panel && other.open) other.close();
@@ -936,7 +946,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       if (ghosts.length === 0) return;
       // The arriving parts are picked before the ghosts go in: a ghost header is also a `.panel-header`, and
       // its children would otherwise fade in from nothing while the ghost fades out.
-      const arriving = Array.from(panel.querySelectorAll<HTMLElement>(':scope > .panel-header > :not(.panel-close), :scope > [data-panel-body]'));
+      const arriving = Array.from(panel.querySelectorAll<HTMLElement>(`:scope > .panel-header > :not(${steady}), :scope > [data-panel-body]`));
       const fades: Promise<unknown>[] = [];
       for (const { ghost, scrollTop } of ghosts) {
         panel.append(ghost);
@@ -2696,6 +2706,73 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
   }
 
+  // Back to the contents overview. The button shares the close button's box height and top, so the label's
+  // middle meets the cross's. The stripe sits under the label only: it ends where the last letter does
+  // (`right` drops the trailing letter-spacing), grows from the left and leaves towards the right.
+  .panel-back {
+    position: absolute;
+    top: 2rem;
+    right: 4.7rem;
+    display: flex;
+    align-items: center;
+    height: 2.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: $light-blue;
+    font-family: $font-family-heading;
+    font-size: 0.72rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    cursor: var(--cursor-pointer);
+    transition: color 180ms ease-out;
+
+    &::before {
+      margin-right: 0.5rem;
+      content: '←';
+      letter-spacing: 0;
+    }
+
+    span {
+      position: relative;
+      // Keeps the stripe's `z-index: -1` behind the letters, not behind the sheet.
+      isolation: isolate;
+      line-height: 1;
+
+      &::after {
+        position: absolute;
+        right: 0.22em;
+        bottom: -0.1em;
+        left: 0;
+        z-index: -1;
+        height: 0.6em;
+        background: $ex-light-blue;
+        content: '';
+        transform: scaleX(0);
+        transform-origin: right;
+        transition: transform 320ms ease;
+      }
+    }
+
+    &:hover,
+    &:focus-visible {
+      color: $primary-blue;
+      outline: none;
+
+      span::after {
+        transform: scaleX(1);
+        transform-origin: left;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &,
+      span::after {
+        transition: none;
+      }
+    }
+  }
+
   .panel-body {
     position: relative;
     flex: 1 1 auto;
@@ -3371,6 +3448,11 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     .panel-close {
       top: 1.25rem;
       right: 1.25rem;
+    }
+
+    .panel-back {
+      top: 1.25rem;
+      right: 3.6rem;
     }
 
     .panel-body {
