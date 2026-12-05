@@ -366,9 +366,9 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
                 </button>
                 {entry.panel === 'chapters' && (
                   <div class="chapter-aside-fold">
-                    <ol class="chapter-aside-chapters">
+                    <ol class="chapter-aside-chapters" style={`--count: ${chapters.length}`}>
                       {chapters.map((chapter, chapterIndex) => (
-                        <li>
+                        <li style={`--i: ${chapterIndex}`}>
                           <button type="button" data-chapter-open={chapter.id} aria-current={chapterIndex === 0 ? 'true' : undefined}>
                             <span class="rail-numeral">{String(chapterIndex + 1).padStart(2, '0')}</span>
                             <span class="rail-title">{chapter.name}</span>
@@ -2019,6 +2019,10 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
   // the page, vertically centred over the dimmed backdrop, in the page rail's look. Narrower, the sheet covers
   // the page, so the list folds under a 目录 button below the sheet header.
 
+  // The volume's fold (see `.chapter-aside-fold`): its height change, and each chapter's fade within it.
+  $fold-time: 480ms;
+  $fold-fade: 300ms;
+
   .chapter-aside button {
     padding: 0;
     border: 0;
@@ -2132,6 +2136,9 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
           border: 0;
           background: rgba($moon, 0.3);
           transform: translateY(-50%);
+          transform-origin: left;
+          // The tick grows out of the main line as its chapter unfolds, in step with the chapter's fade.
+          transition: background-color 300ms ease, transform $fold-fade ease var(--fold-delay);
         }
 
         &[aria-current]::before {
@@ -2529,51 +2536,106 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
   }
 
-  // The volume's chapters show only while its panel is the open one. The fold's grid row animates from the
-  // content's real height (`1fr`) to `0fr`, so it moves at one speed. In sequence: opening, the space opens
-  // first and then the chapters come into focus; closing, they blur away first and then the space closes.
+  // The volume's chapters show only while its panel is the open one. Everything moves at once: the fold's
+  // grid row runs between the content's real height (`1fr`) and `0fr` while the chapters come into focus one
+  // after another, top first, as the space opens over them; folding, they blur away from the bottom up as it
+  // closes. The stagger shrinks with more chapters so the last fade still ends with the fold.
+  @mixin fold-open {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows $fold-time ease, visibility 0s;
+
+    // Opening, the fade holds while the space grows and only lifts at the end (ease-in), so the edge is soft
+    // the whole way down.
+    > .chapter-aside-chapters {
+      --chapters-fade: 0px;
+
+      transition: --chapters-fade $fold-time cubic-bezier(0.64, 0, 0.78, 0);
+    }
+
+    li {
+      --fold-delay: calc(var(--i) * var(--fold-step));
+
+      opacity: 1;
+      filter: blur(0);
+    }
+  }
+
+  @mixin fold-closed {
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows $fold-time ease, visibility 0s $fold-time;
+
+    // Closing, the fade is back before the edge starts moving (fast ease-out).
+    > .chapter-aside-chapters {
+      --chapters-fade: 4rem;
+
+      transition: --chapters-fade 160ms ease-out;
+    }
+
+    li {
+      --fold-delay: calc((var(--count) - 1 - var(--i)) * var(--fold-step));
+
+      opacity: 0;
+      filter: blur(6px);
+    }
+
+    button::before {
+      transform: translateY(-50%) scaleX(0);
+    }
+  }
+
+  // The fold's lower edge fades out instead of cutting the chapter it is passing through, like the expandable
+  // text on article pages. The ramp follows an ease curve rather than a straight line, so it has no visible start.
+  @property --chapters-fade {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+
   .chapter-aside-fold {
     display: grid;
-    grid-template-rows: 1fr;
-    filter: blur(0);
-    transition: grid-template-rows 420ms ease, opacity 320ms ease 420ms, filter 320ms ease 420ms, visibility 0s;
+    @include fold-open;
 
     > .chapter-aside-chapters {
+      --fold-step: min(50ms, #{$fold-time - $fold-fade} / var(--count));
+
       min-height: 0;
       overflow: hidden;
+      mask-image: linear-gradient(
+        #000 calc(100% - var(--chapters-fade)),
+        rgb(0 0 0 / 0.8) calc(100% - var(--chapters-fade) * 0.75),
+        rgb(0 0 0 / 0.5) calc(100% - var(--chapters-fade) * 0.5),
+        rgb(0 0 0 / 0.2) calc(100% - var(--chapters-fade) * 0.25),
+        transparent
+      );
+    }
+
+    li {
+      transition: opacity $fold-fade ease var(--fold-delay), filter $fold-fade ease var(--fold-delay);
     }
   }
 
   .chapter-aside [data-contents-panel]:not([aria-current]) + .chapter-aside-fold {
-    grid-template-rows: 0fr;
-    opacity: 0;
-    filter: blur(6px);
-    visibility: hidden;
-    transition: opacity 320ms ease, filter 320ms ease, grid-template-rows 420ms ease 320ms, visibility 0s 740ms;
+    @include fold-closed;
   }
 
   // Narrow screens: the volume's chapters follow its own unfolding (set by the script) rather than which
   // panel is open.
   @media (max-width: 1099px) {
     .chapter-aside [data-contents-panel][aria-expanded='true'] + .chapter-aside-fold {
-      grid-template-rows: 1fr;
-      opacity: 1;
-      filter: blur(0);
-      visibility: visible;
-      transition: grid-template-rows 420ms ease, opacity 320ms ease 420ms, filter 320ms ease 420ms, visibility 0s;
+      @include fold-open;
     }
 
     .chapter-aside [data-contents-panel][aria-expanded='false'] + .chapter-aside-fold {
-      grid-template-rows: 0fr;
-      opacity: 0;
-      filter: blur(6px);
-      visibility: hidden;
-      transition: opacity 320ms ease, filter 320ms ease, grid-template-rows 420ms ease 320ms, visibility 0s 740ms;
+      @include fold-closed;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .chapter-aside-fold,
+    .chapter-aside-fold li,
+    .chapter-aside-fold button::before,
     .chapter-aside [data-contents-panel]:not([aria-current]) + .chapter-aside-fold,
     .chapter-aside [data-contents-panel][aria-expanded] + .chapter-aside-fold,
     .chapter-aside .contents-fold,
