@@ -2706,10 +2706,14 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
   }
 
+  // `--header-top` is the kicker's top; the back and close buttons (`2.4rem` tall) centre on its `1.2rem`
+  // line box from it, so they stay level with it at every padding.
   .panel-header {
+    --header-top: 2.25rem;
+
     position: relative;
     flex: 0 0 auto;
-    padding: 2.25rem 3rem 1.25rem;
+    padding: var(--header-top) 3rem 1.25rem;
     border-bottom: 1px solid rgba($primary-blue, 0.3);
   }
 
@@ -2719,6 +2723,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     font-family: $font-family-heading;
     font-size: 0.8rem;
     letter-spacing: 0.28em;
+    line-height: 1.5;
     text-transform: uppercase;
 
     span {
@@ -2749,7 +2754,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
 
   .panel-close {
     position: absolute;
-    top: 2rem;
+    top: calc(var(--header-top) - 0.6rem);
     right: 2.5rem;
     width: 2.4rem;
     height: 2.4rem;
@@ -2790,11 +2795,12 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
   }
 
   // Back to the contents overview. The button shares the close button's box height and top, so the label's
-  // middle meets the cross's. The stripe sits under the label only: it ends where the last letter does
-  // (`right` drops the trailing letter-spacing), grows from the left and leaves towards the right.
+  // middle meets the cross's, and both meet the kicker's. The stripe sits under the label only: it ends
+  // where the last letter does (`right` drops the trailing letter-spacing), grows from the left and leaves
+  // towards the right.
   .panel-back {
     position: absolute;
-    top: 2rem;
+    top: calc(var(--header-top) - 0.6rem);
     right: 4.7rem;
     display: flex;
     align-items: center;
@@ -3492,7 +3498,9 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
 
     .panel-header {
-      padding: 1.5rem 1.25rem 1rem;
+      --header-top: 1.5rem;
+
+      padding: var(--header-top) 1.25rem 1rem;
     }
 
     .chapter-aside {
@@ -3504,12 +3512,10 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
 
     .panel-close {
-      top: 1.25rem;
       right: 1.25rem;
     }
 
     .panel-back {
-      top: 1.25rem;
       right: 3.6rem;
     }
 
