@@ -109,13 +109,10 @@ import RotatingCircles from './RotatingCircles.astro';
       );
     }
 
-    // Starts once the page is revealed (the videos would otherwise share bandwidth with the entry's loads), and
-    // only in the wide layout: narrow, the hero is a faint backdrop where a wink would go unseen.
+    // Starts once the page is revealed: the videos would otherwise share bandwidth with the entry's loads.
     let animating = false;
-    let revealed = false;
-    let wide = false;
     const startAnimation = () => {
-      if (animating || !revealed || !wide || !canAnimate()) return;
+      if (animating || !canAnimate()) return;
       animating = true;
       animate(hero, scope);
     };
@@ -123,7 +120,6 @@ import RotatingCircles from './RotatingCircles.astro';
     scope.cleanup(() => (live = false));
     void pageEntryRevealing.then(() => {
       if (!live) return;
-      revealed = true;
       startAnimation();
     });
 
@@ -141,8 +137,6 @@ import RotatingCircles from './RotatingCircles.astro';
       const cssMobileLayout = getComputedStyle(root).getPropertyValue('--home-mobile-layout').trim() === '1';
       root.classList.toggle('home-mobile-layout', cssMobileLayout);
       hero.classList.toggle('hero-image--mobile-layout', cssMobileLayout);
-      wide = !cssMobileLayout;
-      startAnimation();
       if (cssMobileLayout) {
         const mobileImageRect = hero.getBoundingClientRect();
         hero.classList.toggle('hero-image--centered', mobileImageRect.width > innerWidth);
