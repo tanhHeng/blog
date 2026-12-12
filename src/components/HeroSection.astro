@@ -1,25 +1,99 @@
 ---
 import RotatingCircles from './RotatingCircles.astro';
-interface Props { imageSrc?: string; imageAlt?: string; }
 
-// The default hero loads a quarter-size preview first (`hero-small.webp`, same aspect ratio), which is what
-// the entry veil waits for; the script then swaps in the full image once it has decoded. A custom
-// `imageSrc` loads as is.
-const { imageSrc, imageAlt = 'Hero Image' } = Astro.props;
-const src = imageSrc ?? '/img/hero-small.webp';
-const fullSrc = imageSrc ? undefined : '/img/hero.webp';
+// The hero is the first frame of its idle animation. A quarter-size preview (`hero-small.webp`, same aspect
+// ratio) loads first, which is what the entry veil waits for; the script swaps in the full frame once it has
+// decoded, then plays the animation over it. The videos get their source from the script, so the veil never
+// waits on them.
 ---
 
-<img src={src} data-full-src={fullSrc} width="1748" height="2480" alt={imageAlt} class="hero-image" />
+<div class="hero-image">
+  <img src="/img/hero-small.webp" data-full-src="/img/hero.webp" width="1748" height="2480" alt="Hero Image" />
+  <video data-hero-idle data-src="/img/hero-idle" muted playsinline preload="none" aria-hidden="true"></video>
+  <video data-hero-wink data-src="/img/hero-wink" muted playsinline preload="none" aria-hidden="true"></video>
+</div>
 <RotatingCircles />
 
 <script>
-  import { onPageLoad } from '../lib/pageLifecycle';
+  import { onPageLoad, type PageScope } from '../lib/pageLifecycle';
+  import { pageEntryRevealing } from '../lib/transitionCoordinator';
+
+  // Each video is one 4 s breath; the wink one closes the eyes midway. Both start and end on the same frame,
+  // so the idle loop hands over to a wink and back on a cycle boundary without a seam. Between two winks the
+  // idle loop plays 1 to 4 times, so they come 4 to 16 s apart.
+  const idleCycles = () => 1 + Math.floor(Math.random() * 4);
+
+  // Each video comes twice, both with alpha: VP9 WebM, and HEVC MP4 (x265's alpha layer) for WebKit, which
+  // plays VP9 but drops its alpha. Every other browser gets the WebM, since Chromium plays HEVC without its
+  // alpha layer either.
+  const webkit = navigator.vendor.startsWith('Apple');
+  const format = webkit ? 'mp4' : 'webm';
+  const canAnimate = () =>
+    (!webkit || document.createElement('video').canPlayType('video/mp4; codecs="hvc1"') !== '') &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const load = (video: HTMLVideoElement) => {
+    video.preload = 'auto';
+    video.src = `${video.dataset.src}.${format}`;
+  };
+
+  function animate(hero: HTMLElement, scope: PageScope) {
+    const idle = hero.querySelector<HTMLVideoElement>('[data-hero-idle]')!;
+    const wink = hero.querySelector<HTMLVideoElement>('[data-hero-wink]')!;
+    let cyclesLeft = idleCycles();
+    let lastTime = 0;
+
+    // The loop stays on until the last idle cycle before a wink, and while the wink video can't play through.
+    const syncLoop = () => {
+      idle.loop = cyclesLeft > 1 || wink.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA;
+    };
+    // Hands over between two videos paused on the shared boundary frame; the hidden one rewinds for next time.
+    const handOver = (from: HTMLVideoElement, to: HTMLVideoElement) => {
+      to.dataset.active = '';
+      delete from.dataset.active;
+      void to.play().catch(() => undefined);
+      from.currentTime = 0;
+    };
+
+    scope.listen(idle, 'timeupdate', () => {
+      if (idle.currentTime < lastTime) {
+        cyclesLeft -= 1;
+        syncLoop();
+      }
+      lastTime = idle.currentTime;
+    });
+    scope.listen(idle, 'ended', () => {
+      lastTime = 0;
+      handOver(idle, wink);
+    });
+    scope.listen(wink, 'ended', () => {
+      cyclesLeft = idleCycles();
+      syncLoop();
+      handOver(wink, idle);
+    });
+    scope.listen(wink, 'canplaythrough', syncLoop, { once: true });
+    scope.listen(
+      idle,
+      'playing',
+      () => {
+        idle.dataset.active = '';
+        hero.dataset.animated = '';
+        load(wink);
+      },
+      { once: true },
+    );
+    scope.listen(idle, 'canplaythrough', () => void idle.play().catch(() => undefined), { once: true });
+
+    syncLoop();
+    load(idle);
+  }
+
   onPageLoad((scope) => {
-    const heroImage = document.querySelector<HTMLImageElement>('.hero-image');
+    const hero = document.querySelector<HTMLElement>('.hero-image');
+    const heroImage = hero?.querySelector('img');
     const navbar = document.querySelector<HTMLElement>('.navbar-content');
     const root = document.documentElement;
-    if (!heroImage || !navbar) return;
+    if (!hero || !heroImage || !navbar) return;
 
     const fullSrc = heroImage.dataset.fullSrc;
     if (fullSrc && !heroImage.src.endsWith(fullSrc)) {
@@ -35,29 +109,49 @@ const fullSrc = imageSrc ? undefined : '/img/hero.webp';
       );
     }
 
+    // Starts once the page is revealed (the videos would otherwise share bandwidth with the entry's loads), and
+    // only in the wide layout: narrow, the hero is a faint backdrop where a wink would go unseen.
+    let animating = false;
+    let revealed = false;
+    let wide = false;
+    const startAnimation = () => {
+      if (animating || !revealed || !wide || !canAnimate()) return;
+      animating = true;
+      animate(hero, scope);
+    };
+    let live = true;
+    scope.cleanup(() => (live = false));
+    void pageEntryRevealing.then(() => {
+      if (!live) return;
+      revealed = true;
+      startAnimation();
+    });
+
     const syncHeroLayout = () => {
       const navbarRect = navbar.getBoundingClientRect();
       root.classList.remove('home-mobile-layout');
-      heroImage.classList.remove('hero-image--mobile-layout', 'hero-image--centered');
-      heroImage.style.removeProperty('left');
-      heroImage.style.right = '0px';
+      hero.classList.remove('hero-image--mobile-layout', 'hero-image--centered');
+      hero.style.removeProperty('left');
+      hero.style.right = '0px';
       root.style.setProperty('--hero-right-overflow', '0px');
-      const baseImageRect = heroImage.getBoundingClientRect();
+      const baseImageRect = hero.getBoundingClientRect();
       const overlap = Math.max(0, navbarRect.right - baseImageRect.left);
       const rightOffset = -Math.min(100, overlap);
-      heroImage.style.right = `${rightOffset}px`;
+      hero.style.right = `${rightOffset}px`;
       const cssMobileLayout = getComputedStyle(root).getPropertyValue('--home-mobile-layout').trim() === '1';
       root.classList.toggle('home-mobile-layout', cssMobileLayout);
-      heroImage.classList.toggle('hero-image--mobile-layout', cssMobileLayout);
+      hero.classList.toggle('hero-image--mobile-layout', cssMobileLayout);
+      wide = !cssMobileLayout;
+      startAnimation();
       if (cssMobileLayout) {
-        const mobileImageRect = heroImage.getBoundingClientRect();
-        heroImage.classList.toggle('hero-image--centered', mobileImageRect.width > innerWidth);
-        heroImage.style.removeProperty('right');
+        const mobileImageRect = hero.getBoundingClientRect();
+        hero.classList.toggle('hero-image--centered', mobileImageRect.width > innerWidth);
+        hero.style.removeProperty('right');
         root.style.setProperty('--hero-right-overflow', '0px');
         root.style.setProperty('--hero-left-edge', `${mobileImageRect.left}px`);
         return;
       }
-      const desktopImageRect = heroImage.getBoundingClientRect();
+      const desktopImageRect = hero.getBoundingClientRect();
       root.style.setProperty('--hero-right-overflow', `${-rightOffset}px`);
       root.style.setProperty('--hero-left-edge', `${desktopImageRect.left}px`);
     }
@@ -68,8 +162,8 @@ const fullSrc = imageSrc ? undefined : '/img/hero.webp';
     scope.listen(window, 'load', syncHeroLayout, { once: true });
     scope.cleanup(() => {
       root.classList.remove('home-mobile-layout');
-      heroImage.classList.remove('hero-image--mobile-layout', 'hero-image--centered');
-      heroImage.style.removeProperty('right');
+      hero.classList.remove('hero-image--mobile-layout', 'hero-image--centered');
+      hero.style.removeProperty('right');
       root.style.removeProperty('--hero-right-overflow');
       root.style.removeProperty('--hero-left-edge');
     });
@@ -80,13 +174,31 @@ const fullSrc = imageSrc ? undefined : '/img/hero.webp';
 <style lang="scss">
 @use '../styles/global.scss' as *;
 
+// The frame and the videos stack in one box, fitted alike; the box takes the sizing and the fit.
 .hero-image {
   position: fixed;
   right: 0;
   top: 0;
-  // `auto` against the `width` attribute, which is there only for the aspect ratio.
   width: auto;
   height: 100vh;
+  aspect-ratio: 1748 / 2480;
+
+  > img,
+  > video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: inherit;
+    object-position: inherit;
+  }
+
+  // Only the playing video shows; once one plays, the still frame under it hides, or the two would double
+  // the semi-transparent edges.
+  > video:not([data-active]),
+  &[data-animated] > img {
+    visibility: hidden;
+  }
 }
 
 
