@@ -1067,8 +1067,13 @@ p {
 		padding: (6.5rem - navbar.$navbar-margin-vertical) 1.25rem 3.5rem;
 		align-items: center;
 
+		// The section's scroll box would clip anything leaning past the copy's edge, such as a Recent index
+		// turned diamond on hover; reaching into the container's side padding (and padding back by as much)
+		// moves that edge out to the screen's margin while the copy stays put.
 		section {
 			max-height: calc(100dvh - #{10rem - navbar.$navbar-margin-vertical});
+			margin-inline: -1.25rem;
+			padding-inline: 1.25rem;
 			overflow-y: auto;
 
 			// Set by the transition script while rows are displaced; the margin keeps blur and travel unclipped.
