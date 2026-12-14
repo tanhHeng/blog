@@ -1,16 +1,16 @@
 ---
 import RotatingCircles from './RotatingCircles.astro';
 
-// The hero is the first frame of its idle animation. A quarter-size preview (`hero-small.webp`, same aspect
-// ratio) loads first, which is what the entry veil waits for; the script swaps in the full frame once it has
-// decoded, then plays the animation over it. The videos get their source from the script, so the veil never
-// waits on them.
+// The hero is the first frame of its breathing animation. A quarter-size preview (`hero-small.webp`, same
+// aspect ratio) loads first, which is what the entry veil waits for; the script swaps in the full frame once it
+// has decoded, then plays the animation over it, with the winks drawn on a canvas above the video. The video
+// and the winks get their source from the script, so the veil never waits on them.
 ---
 
 <div class="hero-image">
   <img src="/img/hero-small.webp" data-full-src="/img/hero.webp" width="1748" height="2480" alt="Hero Image" />
-  <video data-hero-idle data-src="/img/hero-idle" muted playsinline preload="none" aria-hidden="true"></video>
-  <video data-hero-wink data-src="/img/hero-wink" muted playsinline preload="none" aria-hidden="true"></video>
+  <video data-hero-video data-src="/img/hero-idle" muted playsinline loop preload="none" aria-hidden="true"></video>
+  <canvas data-hero-eyes width="1240" height="1760" aria-hidden="true"></canvas>
 </div>
 <RotatingCircles />
 
@@ -18,12 +18,19 @@ import RotatingCircles from './RotatingCircles.astro';
   import { onPageLoad, type PageScope } from '../lib/pageLifecycle';
   import { pageEntryRevealing } from '../lib/transitionCoordinator';
 
-  // Each video is one 4 s breath; the wink one closes the eyes midway. Both start and end on the same frame,
-  // so the idle loop hands over to a wink and back on a cycle boundary without a seam. Between two winks the
-  // idle loop plays 1 to 4 times, so they come 4 to 16 s apart.
-  const idleCycles = () => 1 + Math.floor(Math.random() * 4);
+  // The video is one 4 s breath, looping. Between two winks it breathes 1 to 4 times, so they come 4 to 16 s apart.
+  const breathsBeforeWink = () => 1 + Math.floor(Math.random() * 4);
 
-  // Each video comes twice, both with alpha: VP9 WebM, and HEVC MP4 (x265's alpha layer) for WebKit, which
+  // A wink is the breath's frames WINK_FIRST to WINK_LAST with the eyes closing, drawn over the video's own
+  // frames from a sprite sheet (`hero-eyes.webp`): one `EYES` box (in the video's 1240×1760 pixels) per frame,
+  // `columns` to a row. Each box's alpha is the wink's and the breath's combined, so the closed lids, white,
+  // cover the irises beneath while white elsewhere stays clear; it fades out over the box's outer 16 px.
+  const FPS = 30;
+  const WINK_FIRST = 46;
+  const WINK_LAST = 79;
+  const EYES = { x: 744, y: 544, width: 320, height: 212, columns: 6 };
+
+  // The video comes twice, both with alpha: VP9 WebM, and HEVC MP4 (x265's alpha layer) for WebKit, which
   // plays VP9 but drops its alpha. Every other browser gets the WebM, since Chromium plays HEVC without its
   // alpha layer either.
   const webkit = navigator.vendor.startsWith('Apple');
@@ -32,60 +39,64 @@ import RotatingCircles from './RotatingCircles.astro';
     (!webkit || document.createElement('video').canPlayType('video/mp4; codecs="hvc1"') !== '') &&
     !matchMedia('(prefers-reduced-motion: reduce)').matches &&
     !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  const load = (video: HTMLVideoElement) => {
-    video.preload = 'auto';
-    video.src = `${video.dataset.src}.${format}`;
-  };
 
   function animate(hero: HTMLElement, scope: PageScope) {
-    const idle = hero.querySelector<HTMLVideoElement>('[data-hero-idle]')!;
-    const wink = hero.querySelector<HTMLVideoElement>('[data-hero-wink]')!;
-    let cyclesLeft = idleCycles();
-    let lastTime = 0;
+    const video = hero.querySelector<HTMLVideoElement>('[data-hero-video]')!;
+    const canvas = hero.querySelector<HTMLCanvasElement>('[data-hero-eyes]')!;
 
-    // The loop stays on until the last idle cycle before a wink, and while the wink video can't play through.
-    const syncLoop = () => {
-      idle.loop = cyclesLeft > 1 || wink.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA;
-    };
-    // Hands over between two videos paused on the shared boundary frame; the hidden one rewinds for next time.
-    const handOver = (from: HTMLVideoElement, to: HTMLVideoElement) => {
-      to.dataset.active = '';
-      delete from.dataset.active;
-      void to.play().catch(() => undefined);
-      from.currentTime = 0;
-    };
+    scope.listen(video, 'playing', () => (hero.dataset.animated = ''), { once: true });
+    scope.listen(video, 'canplaythrough', () => void video.play().catch(() => undefined), { once: true });
+    video.preload = 'auto';
+    video.src = `${video.dataset.src}.${format}`;
 
-    scope.listen(idle, 'timeupdate', () => {
-      if (idle.currentTime < lastTime) {
-        cyclesLeft -= 1;
-        syncLoop();
-      }
-      lastTime = idle.currentTime;
-    });
-    scope.listen(idle, 'ended', () => {
-      lastTime = 0;
-      handOver(idle, wink);
-    });
-    scope.listen(wink, 'ended', () => {
-      cyclesLeft = idleCycles();
-      syncLoop();
-      handOver(wink, idle);
-    });
-    scope.listen(wink, 'canplaythrough', syncLoop, { once: true });
-    scope.listen(
-      idle,
-      'playing',
-      () => {
-        idle.dataset.active = '';
-        hero.dataset.animated = '';
-        load(wink);
-      },
-      { once: true },
+    // The wink follows the video frame by frame, which needs the frame presented; without it the hero only breathes.
+    const context = canvas.getContext('2d');
+    if (!context || !('requestVideoFrameCallback' in video)) return;
+
+    let eyesReady = false;
+    const eyes = new Image();
+    eyes.src = '/img/hero-eyes.webp';
+    eyes.decode().then(
+      () => (eyesReady = true),
+      () => undefined,
     );
-    scope.listen(idle, 'canplaythrough', () => void idle.play().catch(() => undefined), { once: true });
 
-    syncLoop();
-    load(idle);
+    let breathsLeft = breathsBeforeWink();
+    let winking = false;
+    let lastFrame = -1;
+    // The sprite frame on the canvas; -1 for none.
+    let drawn = -1;
+    let callback = 0;
+
+    const onFrame = (_now: number, { mediaTime }: VideoFrameCallbackMetadata) => {
+      const frame = Math.round(mediaTime * FPS);
+      // The loop wrapped into a new breath: count it, and wink on the last one, or on the next once the sheet is in.
+      if (frame < lastFrame) {
+        if (winking) {
+          winking = false;
+          breathsLeft = breathsBeforeWink();
+        } else if (--breathsLeft <= 0) {
+          winking = eyesReady;
+          breathsLeft = 1;
+        }
+      }
+      lastFrame = frame;
+
+      const sprite = winking && frame >= WINK_FIRST && frame <= WINK_LAST ? frame - WINK_FIRST : -1;
+      if (sprite !== drawn) {
+        const { x, y, width, height, columns } = EYES;
+        context.clearRect(x, y, width, height);
+        if (sprite >= 0) {
+          const sx = (sprite % columns) * width;
+          const sy = Math.floor(sprite / columns) * height;
+          context.drawImage(eyes, sx, sy, width, height, x, y, width, height);
+        }
+        drawn = sprite;
+      }
+      callback = video.requestVideoFrameCallback(onFrame);
+    };
+    callback = video.requestVideoFrameCallback(onFrame);
+    scope.cleanup(() => video.cancelVideoFrameCallback(callback));
   }
 
   onPageLoad((scope) => {
@@ -178,7 +189,8 @@ import RotatingCircles from './RotatingCircles.astro';
   aspect-ratio: 1748 / 2480;
 
   > img,
-  > video {
+  > video,
+  > canvas {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -187,9 +199,8 @@ import RotatingCircles from './RotatingCircles.astro';
     object-position: inherit;
   }
 
-  // Only the playing video shows; once one plays, the still frame under it hides, or the two would double
-  // the semi-transparent edges.
-  > video:not([data-active]),
+  // Once the video plays, the still frame under it hides, or the two would double the semi-transparent edges.
+  &:not([data-animated]) > :is(video, canvas),
   &[data-animated] > img {
     visibility: hidden;
   }
