@@ -1,45 +1,104 @@
 ---
-// Desktop pointer companion. The site cursor (`src/styles/cursors.scss`) stays the real pointer; this soft circle
-// trails it, stretches slightly along fast strokes, turns into a ring around anything clickable, and shrinks a
-// little under a press. Every change eases out without overshoot.
-// Shown only for a mouse on fine-pointer, hover-capable screens wider than 900px.
+// The site's drawn cursor and its companion, for a mouse on fine-pointer, hover-capable screens.
+// The cursor (`.site-cursor`) sits exactly on the pointer and morphs between the shapes of the site cursors
+// (`src/styles/cursors.scss`): a solid dot, a diamond outline over anything clickable, a slim upright bar over
+// text, a struck ring over disabled controls. While it shows, `<html>` carries `data-drawn-cursor`, which turns
+// the system cursor transparent; anywhere else (keyboard only, touch, over a scrollbar, before the first move)
+// the system cursor draws the same shapes.
+// The companion (`.mouse-circle`, screens wider than 900px) is a soft circle that trails it, stretches slightly
+// along fast strokes, turns into a ring around anything clickable, and shrinks a little under a press.
+// Every change eases out without overshoot.
 ---
 
+<div class="site-cursor" id="site-cursor" popover="manual" transition:persist="site-cursor" aria-hidden="true"></div>
 <div class="mouse-circle" id="mouse-circle" transition:persist="mouse-circle" aria-hidden="true"></div>
 
 <script>
   import { onPageLoad } from '../lib/pageLifecycle';
 
-  // The site cursors (`src/styles/cursors.scss`) end in a fallback keyword: `pointer` over clickable targets,
-  // `text` over readable or editable text.
-  const cursorOf = (target: EventTarget | null) => (target instanceof Element ? getComputedStyle(target).cursor : '');
+  type Shape = 'default' | 'link' | 'text' | 'disabled';
+
+  // The site cursors end in a fallback keyword, which they keep while the drawn cursor hides them.
+  const shapeOf = (target: Element | null): Shape => {
+    const cursor = target ? getComputedStyle(target).cursor : '';
+    if (cursor.endsWith('pointer')) return 'link';
+    if (cursor.endsWith('text')) return 'text';
+    if (cursor.endsWith('not-allowed')) return 'disabled';
+    return 'default';
+  };
+
+  const fineMouse = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const root = document.documentElement;
+
+  // The mouse's last position and whether the drawn cursor shows, kept across navigation like the persisted
+  // elements, so the next page can re-read what lies under a resting pointer.
+  let x = 0;
+  let y = 0;
+  let inside = false;
+  let shown = false;
+  // A swap replaces `<html>`'s attributes with the incoming document's.
+  document.addEventListener('astro:after-swap', () => root.toggleAttribute('data-drawn-cursor', shown));
 
   onPageLoad((scope) => {
+    const cursor = document.getElementById('site-cursor');
     const circle = document.getElementById('mouse-circle');
-    if (!circle) return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!cursor || !circle) return;
     let frame = 0;
     let relaxTimer = 0;
-    let x = 0;
-    let y = 0;
-    let lastX = 0;
-    let lastY = 0;
+    let lastX = x;
+    let lastY = y;
     let lastTime = 0;
     let speed = 0;
     let angle = 0;
-    let target: EventTarget | null = null;
-    let cursor = '';
-    // Read every frame: the text cursor turns on and off within one element (`src/scripts/textCursor.ts`).
-    const readCursor = () => {
-      cursor = cursorOf(target);
+    let focused = document.hasFocus();
+    let target: Element | null = null;
+    // Set when the page moved under a resting pointer: the target is looked up again.
+    let stale = inside;
+    let shape: Shape = 'default';
+    let overPage = false;
+
+    // The cursor is a manual popover, in the top layer, so it stays above modal dialogs as long as it is shown
+    // after them. A swap moves the persisted element, which closes it.
+    const promote = () => {
+      if (cursor.matches(':popover-open')) cursor.hidePopover();
+      cursor.showPopover();
+    };
+    promote();
+    const dialogs = new MutationObserver((records) => {
+      if (records.some(({ target }) => target instanceof HTMLDialogElement && target.open)) promote();
+    });
+    dialogs.observe(document.body, { subtree: true, attributeFilter: ['open'] });
+    scope.observe(dialogs);
+
+    const read = () => {
+      if (stale) target = document.elementFromPoint(x, y);
+      stale = false;
+      // The page's cursor does not reach the viewport's scrollbars, where the system arrow shows instead.
+      overPage = x < root.clientWidth && y < root.clientHeight;
+      shape = shapeOf(target);
     };
 
-    const hide = () => {
-      circle.classList.remove('is-visible', 'is-pressed');
+    const hideCircle = () => circle.classList.remove('is-visible', 'is-pressed');
+    const leave = () => {
+      inside = shown = false;
+      root.removeAttribute('data-drawn-cursor');
+      cursor.classList.remove('is-visible', 'is-pressed');
+      hideCircle();
     };
 
     const render = () => {
       frame = 0;
+      if (!inside) return;
+      shown = overPage;
+      root.toggleAttribute('data-drawn-cursor', shown);
+      cursor.classList.toggle('is-visible', shown);
+      cursor.style.translate = `${x}px ${y}px`;
+      cursor.dataset.shape = shape;
+      if (!shown || !focused) {
+        hideCircle();
+        return;
+      }
       // Appearing (first move, or back from outside the window) places the circle at once rather than
       // gliding in from where it was last seen.
       const appearing = !circle.classList.contains('is-visible');
@@ -47,11 +106,11 @@
       if (appearing) scope.frame(() => circle.classList.remove('is-placing'), 'write');
       circle.style.setProperty('--x', `${x}px`);
       circle.style.setProperty('--y', `${y}px`);
-      circle.classList.toggle('is-link', cursor.endsWith('pointer'));
-      circle.classList.toggle('is-text', cursor.endsWith('text'));
+      circle.classList.toggle('is-link', shape === 'link');
+      circle.classList.toggle('is-text', shape === 'text');
       // Over text the disc stands upright as a highlighter behind the caret: no stretch, and the heading
       // settles on the nearest upright turn so it never spins back.
-      const upright = circle.classList.contains('is-text');
+      const upright = shape === 'text';
       if (upright) angle = Math.round(angle / 180) * 180;
       // Up to 20% longer along the stroke at about 4px/ms, narrower across it; it relaxes once the pointer rests.
       const stretch = reducedMotion.matches || upright ? 0 : Math.min(speed / 4, 1) * 0.2;
@@ -60,9 +119,21 @@
       circle.classList.add('is-visible');
     };
 
+    const update = () => {
+      if (frame) return;
+      scope.frame(read, 'read');
+      frame = scope.frame(render, 'write');
+    };
+    const refresh = () => {
+      if (!inside) return;
+      stale = true;
+      update();
+    };
+    if (inside) update();
+
     scope.listen(document, 'pointermove', (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse' || !document.hasFocus()) {
-        hide();
+      if (event.pointerType !== 'mouse' || !fineMouse.matches) {
+        leave();
         return;
       }
       const dx = event.clientX - lastX;
@@ -73,18 +144,18 @@
       else speed = 0;
       // The stretch is symmetric, so the heading only matters modulo 180°; take the turn nearest the last
       // heading so the rotation never spins the long way round.
-      if (distance > 2 && !circle.classList.contains('is-text')) {
+      if (distance > 2 && shape !== 'text') {
         const heading = (Math.atan2(dy, dx) * 180) / Math.PI;
         angle = heading + Math.round((angle - heading) / 180) * 180;
       }
       x = lastX = event.clientX;
       y = lastY = event.clientY;
       lastTime = event.timeStamp;
-      target = event.target;
-      if (!frame) {
-        scope.frame(readCursor, 'read');
-        frame = scope.frame(render, 'write');
-      }
+      inside = true;
+      focused = document.hasFocus();
+      target = event.target instanceof Element ? event.target : null;
+      stale = false;
+      update();
       scope.clearTimeout(relaxTimer);
       relaxTimer = scope.timeout(() => {
         speed = 0;
@@ -92,21 +163,40 @@
       }, 80);
     });
 
-    scope.listen(document, 'pointerdown', (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') circle.classList.add('is-pressed');
+    // Scrolling (any scroller) moves the page under a resting pointer, and the text cursor's mark
+    // (`src/scripts/textCursor.ts`) lands a frame after the move that set it.
+    scope.listen(document, 'scroll', refresh, { capture: true, passive: true });
+    const textMark = new MutationObserver(() => {
+      if (inside) update();
     });
-    const release = () => circle.classList.remove('is-pressed');
+    textMark.observe(root, { attributeFilter: ['data-over-text'] });
+    scope.observe(textMark);
+
+    scope.listen(document, 'pointerdown', (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      cursor.classList.add('is-pressed');
+      circle.classList.add('is-pressed');
+    });
+    const release = () => {
+      cursor.classList.remove('is-pressed');
+      circle.classList.remove('is-pressed');
+    };
     scope.listen(window, 'pointerup', release);
     scope.listen(window, 'pointercancel', release);
     scope.listen(document, 'mouseout', (event: MouseEvent) => {
-      if (!event.relatedTarget) hide();
+      if (!event.relatedTarget) leave();
     });
-    scope.listen(window, 'blur', hide);
+    // Out of focus the companion steps away; the cursor stays, since the system cursor still shows over the page.
+    scope.listen(window, 'blur', () => {
+      focused = false;
+      hideCircle();
+    });
     scope.listen(document, 'visibilitychange', () => {
-      if (document.visibilityState !== 'visible') hide();
+      if (document.visibilityState !== 'visible') leave();
     });
-    // The element persists across navigation; the next page re-reads its own target.
+    // The elements persist across navigation; the next page re-reads what lies under the pointer.
     scope.cleanup(() => {
+      cursor.classList.remove('is-pressed');
       circle.classList.remove('is-link', 'is-text', 'is-pressed');
       circle.style.setProperty('--stretch', '0');
     });
@@ -117,6 +207,108 @@
   @use '../styles/global.scss' as *;
 
   $ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  // The drawn cursor. The element only moves (`translate`, set per frame, no transition, so it never lags the
+  // pointer) and presses (`scale`); `::before` morphs between the site cursors' shapes, drawn to the same
+  // geometry, and `::after` is the disabled ring's strike. It is a manual popover, so the UA's popover box
+  // (centred, bordered, padded, painted) is undone here.
+  .site-cursor {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: none;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      opacity 160ms ease-out,
+      scale 200ms $ease;
+
+    &.is-visible {
+      opacity: 1;
+    }
+
+    &.is-pressed {
+      scale: 0.8;
+    }
+
+    &::before,
+    &::after {
+      position: absolute;
+      top: 0;
+      left: 0;
+      box-sizing: border-box;
+      content: '';
+      translate: -50% -50%;
+    }
+
+    // The dot is a ring whose border fills it, so every other shape is the same box hollowing out: corners
+    // squaring off and the box turning 45deg make the diamond, narrowing and growing tall the text bar.
+    // The border alone closes the hole only at the very end of the ease's long tail, leaving a pinhole in
+    // the returning dot; a fill that fades in quickly closes it at once.
+    &::before {
+      width: 8px;
+      height: 8px;
+      border: 4px solid $light-blue;
+      border-radius: 50%;
+      background: $light-blue;
+      transition:
+        width 280ms $ease,
+        height 280ms $ease,
+        border-width 280ms $ease,
+        border-radius 280ms $ease,
+        rotate 280ms $ease,
+        background-color 120ms ease-out;
+    }
+
+    &::after {
+      width: 12px;
+      height: 1.5px;
+      background: $light-blue;
+      opacity: 0;
+      rotate: -45deg;
+      scale: 0 1;
+      transition:
+        opacity 200ms ease-out,
+        scale 280ms $ease;
+    }
+
+    &:is([data-shape='link'], [data-shape='text'], [data-shape='disabled'])::before {
+      background-color: rgba($light-blue, 0);
+    }
+
+    &[data-shape='link']::before {
+      width: 11.5px;
+      height: 11.5px;
+      border-width: 1.5px;
+      border-radius: 0;
+      rotate: 45deg;
+    }
+
+    &[data-shape='text']::before {
+      width: 4px;
+      height: 18px;
+      border-width: 1px;
+      border-radius: 0;
+    }
+
+    &[data-shape='disabled'] {
+      &::before {
+        width: 13.5px;
+        height: 13.5px;
+        border-width: 1.5px;
+      }
+
+      &::after {
+        opacity: 1;
+        scale: 1;
+      }
+    }
+  }
 
   // `--x/--y` is the pointer in px, `--stretch` the stroke stretch (0–0.2), `--angle` the stroke heading.
   // The element only moves; `::before` is the soft disc (stretched along the stroke) and `::after` the ring
@@ -221,6 +413,12 @@
     }
   }
 
+  @media not ((hover: hover) and (pointer: fine)) {
+    .site-cursor {
+      display: none;
+    }
+  }
+
   @media not ((hover: hover) and (pointer: fine) and (min-width: 901px)) {
     .mouse-circle {
       display: none;
@@ -228,6 +426,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .site-cursor,
+    .site-cursor::before,
+    .site-cursor::after,
     .mouse-circle,
     .mouse-circle::before,
     .mouse-circle::after {

@@ -2,13 +2,21 @@
 // Loaded once by `BaseLayout.astro`; do not `@use` this file from components, or the data URIs are copied
 // into every stylesheet (it does not `@use` global.scss either, for the same reason, so palette colours are
 // written out). Components pick a cursor with `cursor: var(--cursor-pointer)` and the like, never a bare
-// keyword: `MouseCircle` reads the computed `pointer`/`text` fallback to choose its shape. Colours use `rgb()`
-// because `#` would end the data URI.
+// keyword: the drawn cursor (`MouseCircle.astro`) reads the computed `pointer`/`text`/`not-allowed` fallback
+// to choose its shape, and hides only cursors that come from these variables. Colours use `rgb()` because
+// `#` would end the data URI.
 
 @function cursor($size, $body, $fallback) {
   $half: $size * 0.5;
   @return url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='#{$size}' height='#{$size}' viewBox='0 0 #{$size} #{$size}'>#{$body}</svg>")
       $half $half,
+    $fallback;
+}
+
+// A transparent cursor that keeps its fallback keyword.
+@function hidden($fallback) {
+  @return url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>") 0
+      0,
     $fallback;
 }
 
@@ -33,6 +41,14 @@
       "<g fill='none' stroke='rgb(162,169,211)' stroke-width='1.5'><circle cx='12' cy='12' r='6'/><path d='M7.8 16.2l8.4-8.4'/></g>",
       not-allowed
     )};
+}
+
+// While the drawn cursor shows, it stands in for every site cursor.
+html[data-drawn-cursor] {
+  --cursor-default: #{hidden(default)};
+  --cursor-pointer: #{hidden(pointer)};
+  --cursor-text: #{hidden(text)};
+  --cursor-disabled: #{hidden(not-allowed)};
 }
 
 html {
