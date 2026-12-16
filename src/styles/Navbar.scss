@@ -4,6 +4,7 @@
 $content-font-size: 1.5rem;
 $circle-size: 1.25rem;
 $circle-margin-top: 0.2rem;
+$search-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
 .navbar {
   position: relative;
@@ -30,10 +31,34 @@ $circle-margin-top: 0.2rem;
     gap: $content-font-size;
   }
 
+  // The brand circles are the search entry. The darkest circle is the field itself, resting in the third
+  // place (`.circle-place` only holds the row's width), so nothing is swapped mid-motion.
+  // Previewed (hover, keyboard focus, or while the search palette is open; desktop only), in overlapping
+  // phases on one ease: the other two circles blur away while the darkest slides left onto the first;
+  // before it arrives it begins widening rightward, its colour turning gradually from the circle's blue to
+  // white; the caret and "Search" fade in from a blur as it settles. Opened (`data-search="open"` on
+  // `.navbar-content`, set by the navbar's script): the field grows taller and runs on over the links,
+  // which blur away, takes input, and drops its results below. Closing runs the phases backwards, so each
+  // state carries its own `transition` timings for the way into it.
+  .search-entry {
+    position: relative;
+  }
+
   .circles {
     display: flex;
     gap: $circle-size;
     align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: var(--cursor-pointer);
+
+    &:focus-visible {
+      outline: 1px solid $primary-blue;
+      outline-offset: 0.4rem;
+    }
   }
 
   .circle {
@@ -42,6 +67,10 @@ $circle-margin-top: 0.2rem;
     border-radius: 50%;
     flex-shrink: 0;
     margin-top: $circle-margin-top;
+    transition:
+      opacity 300ms ease-out 320ms,
+      scale 300ms $search-ease 320ms,
+      filter 300ms ease-out 320ms;
 
     &.circle-ex-light {
       background-color: $ex-light-blue;
@@ -51,8 +80,344 @@ $circle-margin-top: 0.2rem;
       background-color: $light-blue;
     }
 
-    &.circle-primary {
-      background-color: $primary-blue;
+    &.circle-place {
+      visibility: hidden;
+    }
+  }
+
+  .circles-field {
+    position: absolute;
+    top: calc(50% + #{$circle-margin-top} / 2);
+    left: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: $circle-size;
+    height: $circle-size;
+    overflow: hidden;
+    border-radius: $circle-size;
+    background-color: $primary-blue;
+    box-shadow: inset 0 0 0 1px rgba($light-blue, 0);
+    translate: 2 * ($circle-size + $circle-size) -50%;
+    pointer-events: none;
+    transition:
+      translate 340ms $search-ease 240ms,
+      width 360ms $search-ease 60ms,
+      height 360ms $search-ease 60ms,
+      background-color 380ms ease-in-out 60ms,
+      box-shadow 260ms ease-out;
+  }
+
+  .circles-field-text {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
+    padding: 0 0.4rem 0 0.55rem;
+    color: $light-blue;
+    font-family: "Playfair Display", serif;
+    font-size: 0.72rem;
+    font-style: italic;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: 0;
+    filter: blur(3px);
+    transition:
+      opacity 160ms ease-out,
+      filter 160ms ease-out;
+
+    // The caret of a field waiting for input.
+    &::before {
+      width: 1px;
+      height: 0.85em;
+      margin-right: 0.3rem;
+      background: $primary-blue;
+      content: "";
+    }
+
+    kbd {
+      margin-left: auto;
+      padding: 0 0.25rem;
+      border: 1px solid $ex-light-blue;
+      color: $primary-blue;
+      font-family: "Playfair Display SC", serif;
+      font-size: 0.6rem;
+      font-style: normal;
+      line-height: 1.3;
+    }
+  }
+
+  .circles-field-input {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 1.1rem;
+    border: 0;
+    background: none;
+    color: $content-color;
+    font-family: "Playfair Display", "Noto Serif SC", serif;
+    font-size: 1rem;
+    caret-color: $primary-blue;
+    outline: none;
+    opacity: 0;
+    appearance: none;
+    transition: opacity 120ms ease-out;
+
+    &::placeholder {
+      color: $light-blue;
+      font-style: italic;
+    }
+
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+  }
+
+  // The links and the divider before them step aside while the field runs over them.
+  [data-search-yields] {
+    transition:
+      opacity 260ms ease-out 200ms,
+      filter 260ms ease-out 200ms;
+  }
+
+  // Results, dropping below the open field.
+  .search-drop {
+    position: absolute;
+    top: calc(100% + 1.5rem);
+    left: -1rem;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: calc(var(--search-width, 22rem) + 2rem);
+    max-height: min(62vh, 34rem);
+    padding: 0.9rem 1.25rem 0.8rem;
+    border: 1px solid $ex-light-blue;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 1.5rem 4rem rgba($content-color, 0.12);
+    color: $content-color;
+    font-size: 1rem;
+    line-height: normal;
+    opacity: 0;
+    filter: blur(6px);
+    visibility: hidden;
+    transition:
+      opacity 200ms ease-out,
+      filter 200ms ease-out,
+      visibility 0s linear 200ms;
+  }
+
+  .search-drop-status {
+    margin: 0 0 0.2rem;
+    color: $light-blue;
+    font-family: "Playfair Display SC", serif;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-align: right;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .search-drop-results {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0 -0.5rem;
+    padding: 0 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: $ex-light-blue transparent;
+
+    &[data-empty] {
+      display: none;
+    }
+
+    :global(.search-group-name) {
+      margin: 0.75rem 0 0.2rem;
+      color: $light-blue;
+      font-family: "Playfair Display SC", serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.16em;
+    }
+
+    :global(.search-group:first-child > .search-group-name) {
+      margin-top: 0.2rem;
+    }
+  }
+
+  .search-drop-empty {
+    display: none;
+    margin: 1.25rem 0 1rem;
+    color: $light-blue;
+    font-size: 0.9rem;
+    text-align: center;
+
+    span {
+      display: block;
+      margin-bottom: 0.3rem;
+      color: $primary-blue;
+      font-family: "Italianno", serif;
+      font-size: 2rem;
+      line-height: 1.1;
+    }
+
+    .search-drop-results[data-empty] + & {
+      display: block;
+    }
+  }
+
+  .search-drop-keys {
+    display: flex;
+    gap: 1.25rem;
+    margin: 0.75rem 0 0;
+    padding-top: 0.65rem;
+    border-top: 1px solid $ex-light-blue;
+    color: $light-blue;
+    font-size: 0.75rem;
+
+    span {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    kbd {
+      min-width: 1.1rem;
+      padding: 0 0.3rem;
+      border: 1px solid $ex-light-blue;
+      color: $primary-blue;
+      font-family: "Playfair Display SC", serif;
+      font-size: 0.68rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+  }
+
+  @mixin circles-gathered {
+    .circle {
+      opacity: 0;
+      scale: 0.6;
+      filter: blur(2px);
+      transition-delay: 0s;
+    }
+
+    .circles-field {
+      background-color: rgba(255, 255, 255, 0.92);
+      box-shadow: inset 0 0 0 1px $light-blue;
+      translate: 0 -50%;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+    .search-entry:has(> .circles:is(:hover, :focus-visible)),
+    :global(html:has(#site-search[open])) & .search-entry {
+      @include circles-gathered;
+
+      .circles-field {
+        width: 3 * $circle-size + 2 * $circle-size;
+        transition:
+          translate 360ms $search-ease,
+          width 420ms $search-ease 160ms,
+          height 420ms $search-ease 160ms,
+          background-color 460ms ease-in-out 120ms,
+          box-shadow 360ms ease-out 200ms;
+      }
+
+      .circles-field-text {
+        opacity: 1;
+        filter: blur(0);
+        transition:
+          opacity 280ms ease-out 340ms,
+          filter 280ms ease-out 340ms;
+
+        &::before {
+          animation: circles-caret 1.1s steps(1) 700ms infinite;
+        }
+      }
+    }
+
+    // Nested under `.search-entry` to outrank the preview, which still matches while the circles keep focus.
+    // From the preview the field is already out and only grows on; from the resting circles every phase
+    // runs, as in the preview.
+    .navbar-content[data-search="open"] .search-entry {
+      @include circles-gathered;
+
+      .circles-field {
+        width: var(--search-width, 22rem);
+        height: 2.2rem;
+        pointer-events: auto;
+        transition:
+          translate 360ms $search-ease,
+          width 440ms $search-ease,
+          height 440ms $search-ease,
+          background-color 300ms ease-in-out,
+          box-shadow 300ms ease-out;
+      }
+
+      .circles-field-text {
+        opacity: 0;
+        filter: blur(3px);
+        transition:
+          opacity 120ms ease-out,
+          filter 120ms ease-out;
+      }
+
+      .circles-field-input {
+        opacity: 1;
+        transition: opacity 220ms ease-out 200ms;
+      }
+
+      .search-drop {
+        opacity: 1;
+        filter: blur(0);
+        visibility: visible;
+        transition:
+          opacity 280ms ease-out 260ms,
+          filter 280ms ease-out 260ms,
+          visibility 0s linear 260ms;
+      }
+    }
+
+    .navbar-content[data-search="open"][data-search-from="idle"] .search-entry {
+      .circles-field {
+        transition:
+          translate 360ms $search-ease,
+          width 480ms $search-ease 160ms,
+          height 480ms $search-ease 160ms,
+          background-color 460ms ease-in-out 120ms,
+          box-shadow 360ms ease-out 200ms;
+      }
+
+      .circles-field-input {
+        transition-delay: 420ms;
+      }
+
+      .search-drop {
+        transition-delay: 420ms;
+      }
+    }
+
+    .navbar-content[data-search="open"] [data-search-yields] {
+      opacity: 0;
+      filter: blur(4px);
+      transition-delay: 0s;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .circle,
+    .circles-field,
+    .circles-field-text,
+    .circles-field-input,
+    [data-search-yields],
+    .search-drop {
+      transition: none !important;
+    }
+
+    .circles-field-text::before {
+      animation: none !important;
     }
   }
 
@@ -165,9 +530,21 @@ $circle-margin-top: 0.2rem;
       gap: 0.65rem;
     }
 
-    .circle {
+    .circle,
+    .circles-field {
       width: 0.85rem;
       height: 0.85rem;
     }
+
+    // The darkest circle (the field) rests in the third place of the smaller row.
+    .circles-field {
+      translate: 2 * (0.85rem + 0.65rem) -50%;
+    }
+  }
+}
+
+@keyframes circles-caret {
+  50% {
+    opacity: 0;
   }
 }

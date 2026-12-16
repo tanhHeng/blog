@@ -13,14 +13,46 @@ const navLinks = [
   <div class="navbar-content" id="site-navbar" transition:persist="site-navbar" transition:name="site-navbar" transition:animate="none">
     <div class="brand">
       <a href="/" class="title">TANH.MOE</a>
-      <div class="circles" aria-hidden="true">
-        <span class="circle circle-ex-light"></span>
-        <span class="circle circle-light"></span>
-        <span class="circle circle-primary"></span>
+      <!-- The search entry: on hover the darkest circle slides onto the first and opens into a search field;
+           pressed, the field runs on over the links and takes input, its results dropping below the navbar. -->
+      <div class="search-entry" data-search-entry>
+        <button class="circles" type="button" data-search-open aria-label="搜索" aria-keyshortcuts="Control+K Meta+K /" aria-expanded="false" aria-controls="navbar-search-sheet" title="搜索 (Ctrl K)">
+          <span class="circle circle-ex-light"></span>
+          <span class="circle circle-light"></span>
+          <span class="circle circle-place"></span>
+        </button>
+        <div class="circles-field">
+          <span class="circles-field-text" aria-hidden="true">Search<kbd>/</kbd></span>
+          <input
+            class="circles-field-input"
+            type="search"
+            placeholder="搜索文章、小说与页面"
+            aria-label="搜索"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="go"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="navbar-search-results"
+            aria-autocomplete="list"
+            tabindex="-1"
+            data-search-field
+          />
+        </div>
+        <div class="search-drop" id="navbar-search-sheet" data-search-drop>
+          <p class="search-drop-status" data-search-drop-status aria-live="polite"></p>
+          <div class="search-drop-results" id="navbar-search-results" role="listbox" aria-label="搜索结果" data-search-drop-results></div>
+          <p class="search-drop-empty" aria-hidden="true"><span>Silence, between the notes.</span>没有找到相关的内容。</p>
+          <p class="search-drop-keys" aria-hidden="true">
+            <span><kbd>↑</kbd><kbd>↓</kbd>选择</span>
+            <span><kbd>↵</kbd>打开</span>
+            <span><kbd>Esc</kbd>收起</span>
+          </p>
+        </div>
       </div>
-      <span class="divider">|</span>
+      <span class="divider" data-search-yields>|</span>
     </div>
-    <div class="nav-links">
+    <div class="nav-links" data-search-yields>
       {navLinks.map((link, index) => (
         <>
           <a href={link.href} class:list={['nav-link', { active: link.name === activePage }]}>
@@ -29,10 +61,91 @@ const navLinks = [
           {index < navLinks.length - 1 && <span class="divider">|</span>}
         </>
       ))}
-      <span class="divider">|</span>
     </div>
   </div>
 </nav>
+
+<script>
+  import { onPageLoad } from '../lib/pageLifecycle';
+  import { bindResultList, idleDocs } from '../lib/search';
+
+  // The inline search, on desktop pointers. `SearchPalette.astro` owns the triggers (the circles, Ctrl/⌘ K,
+  // `/`) and hands them here with a `site-search:inline` event whenever the navbar can take input; elsewhere
+  // it opens itself. The navbar persists across pages, so the open state is cleared when a page leaves.
+  onPageLoad((scope) => {
+    const content = document.getElementById('site-navbar');
+    const entry = content?.querySelector<HTMLElement>('[data-search-entry]');
+    const button = entry?.querySelector<HTMLButtonElement>('[data-search-open]');
+    const input = entry?.querySelector<HTMLInputElement>('[data-search-field]');
+    const drop = entry?.querySelector<HTMLElement>('[data-search-drop]');
+    const list = entry?.querySelector<HTMLElement>('[data-search-drop-results]');
+    if (!content || !entry || !button || !input || !drop || !list) return;
+    const links = content.querySelector<HTMLElement>('.nav-links');
+    const yields = content.querySelectorAll<HTMLElement>('[data-search-yields]');
+
+    const isOpen = () => content.dataset.search === 'open';
+
+    const close = (refocus = false) => {
+      if (!isOpen()) return;
+      delete content.dataset.search;
+      delete content.dataset.searchFrom;
+      button.setAttribute('aria-expanded', 'false');
+      yields.forEach((element) => (element.inert = false));
+      input.tabIndex = -1;
+      if (refocus) button.focus({ preventScroll: true });
+      else if (entry.contains(document.activeElement)) input.blur();
+    };
+
+    const results = bindResultList(scope, {
+      input,
+      list,
+      status: entry.querySelector<HTMLElement>('[data-search-drop-status]') ?? undefined,
+      limit: 8,
+      grouped: true,
+      idle: idleDocs,
+      onOpen: () => close(),
+    });
+
+    const open = () => {
+      // Opened from the resting circles, the field slides and widens in one go rather than from the preview.
+      if (!button.matches(':hover, :focus-visible')) content.dataset.searchFrom = 'idle';
+      // The field runs from the circles to the end of the links it covers.
+      const from = entry.getBoundingClientRect().left;
+      const to = links ? links.getBoundingClientRect().right : from;
+      entry.style.setProperty('--search-width', `${Math.max(to - from, 352)}px`);
+      content.dataset.search = 'open';
+      button.setAttribute('aria-expanded', 'true');
+      yields.forEach((element) => (element.inert = true));
+      input.tabIndex = 0;
+      input.focus({ preventScroll: true });
+      input.select();
+      results.update();
+    };
+
+    scope.listen(document, 'site-search:inline', () => (isOpen() ? close(true) : open()));
+    scope.listen(entry, 'keydown', (event: KeyboardEvent) => {
+      if (!isOpen()) return;
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        close(true);
+      }
+      // Keys stay in the search: pages with global key handlers (the novel's scene glide) never see them.
+      if (!((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) event.stopPropagation();
+    });
+    for (const type of ['wheel', 'touchstart', 'touchmove', 'touchend'] as const) {
+      scope.listen(drop, type, (event: Event) => event.stopPropagation(), { passive: true });
+    }
+    scope.listen(document, 'pointerdown', (event: PointerEvent) => {
+      if (isOpen() && !(event.target instanceof Node && entry.contains(event.target))) close();
+    });
+    scope.listen(entry, 'focusout', (event: FocusEvent) => {
+      if (isOpen() && !(event.relatedTarget instanceof Node && entry.contains(event.relatedTarget))) close();
+    });
+    // The pointer may leave a narrow window for a wide one without a press.
+    scope.listen(window, 'resize', () => close());
+    scope.cleanup(() => close());
+  });
+</script>
 
 <style scoped lang="scss">
 @forward '../styles/Navbar.scss';

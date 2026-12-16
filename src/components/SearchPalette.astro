@@ -1,0 +1,367 @@
+---
+// Site search palette, a modal sheet over a softly blurred page. Opens from the navbar's search button
+// (`[data-search-open]`), Ctrl/⌘ K, or `/` outside a text field. With an empty query it lists the pages and
+// the latest articles; typing searches articles, the novel, and the About page (`src/lib/search.ts`), grouped
+// by kind. Every key and wheel event stops at the sheet, so pages with global handlers (the novel's scene
+// glide) never see them.
+---
+
+<dialog class="search-palette" id="site-search" aria-label="站内搜索" data-search-palette>
+  <div class="search-sheet">
+    <header class="search-header">
+      <span class="search-rule" aria-hidden="true"><span></span><span></span><span></span></span>
+      <p class="search-kicker">Search <span>/</span> TANH.MOE</p>
+      <p class="search-status" data-search-status aria-live="polite"></p>
+    </header>
+    <input
+      class="search-input"
+      type="search"
+      placeholder="搜索文章、小说与页面"
+      aria-label="搜索"
+      autocomplete="off"
+      spellcheck="false"
+      enterkeyhint="go"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="site-search-results"
+      aria-autocomplete="list"
+      data-search-input
+    />
+    <div class="search-results" id="site-search-results" role="listbox" aria-label="搜索结果" data-search-results></div>
+    <p class="search-empty" aria-hidden="true"><span>Silence, between the notes.</span>没有找到相关的内容。</p>
+    <footer class="search-keys" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd>选择</span>
+      <span><kbd>↵</kbd>打开</span>
+      <span><kbd>Esc</kbd>关闭</span>
+    </footer>
+  </div>
+</dialog>
+
+<script>
+  import { onPageLoad } from '../lib/pageLifecycle';
+  import { bindResultList, idleDocs } from '../lib/search';
+
+  const editable = (target: EventTarget | null) =>
+    target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+
+  // Where the navbar can open its own field (`Navbar.astro`) the entry goes there instead: a desktop pointer,
+  // and no modal dialog (the novel's reading sheets), which would leave the navbar inert under it.
+  const inlineEntry = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 901px)');
+  const inline = () =>
+    inlineEntry.matches && !document.querySelector('dialog:modal') && document.querySelector('[data-search-entry]') !== null;
+
+  onPageLoad((scope) => {
+    const palette = document.querySelector<HTMLDialogElement>('[data-search-palette]');
+    const input = palette?.querySelector<HTMLInputElement>('[data-search-input]');
+    const list = palette?.querySelector<HTMLElement>('[data-search-results]');
+    if (!palette || !input || !list) return;
+
+    const results = bindResultList(scope, {
+      input,
+      list,
+      status: palette.querySelector<HTMLElement>('[data-search-status]') ?? undefined,
+      limit: 12,
+      grouped: true,
+      idle: idleDocs,
+      onOpen: () => palette.close(),
+    });
+
+    const open = () => {
+      if (palette.open) return;
+      if (inline()) {
+        document.dispatchEvent(new Event('site-search:inline'));
+        return;
+      }
+      palette.showModal();
+      input.select();
+      results.update();
+    };
+
+    scope.listen(document, 'keydown', (event: KeyboardEvent) => {
+      if (palette.open || event.isComposing) return;
+      const chord = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k';
+      const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !editable(event.target);
+      if (!chord && !slash) return;
+      event.preventDefault();
+      open();
+    });
+    scope.listen(document, 'click', (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-search-open]')) open();
+    });
+
+    scope.listen(palette, 'keydown', (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        palette.close();
+      }
+      event.stopPropagation();
+    });
+    for (const type of ['wheel', 'touchstart', 'touchmove', 'touchend'] as const) {
+      scope.listen(palette, type, (event: Event) => event.stopPropagation(), { passive: true });
+    }
+    // The sheet fills the dialog's centre column only; a press on the bare dialog is a press beside the sheet.
+    scope.listen(palette, 'click', (event: MouseEvent) => {
+      if (event.target === palette) palette.close();
+    });
+    scope.cleanup(() => palette.close());
+  });
+</script>
+
+<style lang="scss">
+  @use '../styles/global.scss' as *;
+
+  $ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  // The dialog is a transparent full-viewport grid; the sheet sits in its top centre. Opening and closing
+  // only fade and unblur, with no movement; `display` and `overlay` transition discretely so the close fades.
+  .search-palette {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 14vh 1rem 1rem;
+    border: 0;
+    background: none;
+    opacity: 0;
+    transition:
+      opacity 260ms ease-out,
+      display 260ms allow-discrete,
+      overlay 260ms allow-discrete;
+
+    &[open] {
+      display: grid;
+      align-items: start;
+      justify-items: center;
+      opacity: 1;
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    &::backdrop {
+      background: rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      transition:
+        opacity 260ms ease-out,
+        display 260ms allow-discrete,
+        overlay 260ms allow-discrete;
+    }
+
+    &[open]::backdrop {
+      opacity: 1;
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  .search-sheet {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(40rem, 100%);
+    max-height: min(72vh, 44rem);
+    padding: 1.6rem 1.75rem 1.1rem;
+    border: 1px solid $ex-light-blue;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 1.5rem 4rem rgba($content-color, 0.12);
+    color: $content-color;
+    filter: blur(0);
+    transition: filter 320ms $ease;
+
+    .search-palette:not([open]) & {
+      filter: blur(6px);
+    }
+
+    @starting-style {
+      filter: blur(6px);
+    }
+  }
+
+  .search-header {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-bottom: 1rem;
+  }
+
+  .search-rule {
+    display: flex;
+    gap: 0.4rem;
+
+    span {
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 50%;
+      background: $ex-light-blue;
+
+      &:nth-child(2) {
+        background: $light-blue;
+      }
+
+      &:nth-child(3) {
+        background: $primary-blue;
+      }
+    }
+  }
+
+  .search-kicker,
+  .search-status {
+    margin: 0;
+    color: $primary-blue;
+    font-family: $font-family-heading;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+  }
+
+  .search-kicker span {
+    padding: 0 0.4rem;
+    color: $ex-light-blue;
+  }
+
+  .search-status {
+    margin-left: auto;
+    color: $light-blue;
+  }
+
+  // The field's rule is drawn over the faint one from the left on focus, like the navbar stripe.
+  .search-input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.25rem 0 0.55rem;
+    border: 0;
+    border-radius: 0;
+    background:
+      linear-gradient($light-blue, $light-blue) left bottom / 0 1px no-repeat,
+      linear-gradient($ex-light-blue, $ex-light-blue) left bottom / 100% 1px no-repeat;
+    color: $content-color;
+    font-family: $font-family-default;
+    font-size: 1.55rem;
+    caret-color: $primary-blue;
+    outline: none;
+    appearance: none;
+    transition: background-size 420ms $ease;
+
+    &::placeholder {
+      color: $light-blue;
+      opacity: 0.8;
+    }
+
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+
+    &:focus {
+      background-size:
+        100% 1px,
+        100% 1px;
+    }
+  }
+
+  .search-results {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0.6rem -0.75rem 0;
+    padding: 0 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: $ex-light-blue transparent;
+
+    &[data-empty] {
+      display: none;
+    }
+  }
+
+  .search-empty {
+    display: none;
+    margin: 1.75rem 0 1.25rem;
+    color: $light-blue;
+    font-size: 0.92rem;
+    text-align: center;
+
+    span {
+      display: block;
+      margin-bottom: 0.35rem;
+      color: $primary-blue;
+      font-family: $font-family-special;
+      font-size: 2.1rem;
+      line-height: 1.1;
+    }
+
+    .search-results[data-empty] + & {
+      display: block;
+    }
+  }
+
+  .search-results :global(.search-group-name) {
+    margin: 1rem 0 0.2rem;
+    color: $light-blue;
+    font-family: $font-family-heading;
+    font-size: 0.7rem;
+    letter-spacing: 0.16em;
+  }
+
+  .search-keys {
+    display: flex;
+    gap: 1.25rem;
+    margin-top: 0.9rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid $ex-light-blue;
+    color: $light-blue;
+    font-size: 0.75rem;
+
+    span {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    kbd {
+      min-width: 1.1rem;
+      padding: 0 0.3rem;
+      border: 1px solid $ex-light-blue;
+      color: $primary-blue;
+      font-family: $font-family-heading;
+      font-size: 0.68rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .search-palette {
+      padding: 5.5rem 0.75rem 0.75rem;
+    }
+
+    .search-sheet {
+      max-height: calc(100dvh - 6.5rem);
+      padding: 1.25rem 1.1rem 1rem;
+    }
+
+    .search-input {
+      font-size: 1.25rem;
+    }
+
+    // No keyboard hints on touch screens.
+    .search-keys {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .search-palette,
+    .search-palette::backdrop,
+    .search-sheet,
+    .search-input {
+      transition: none;
+    }
+  }
+</style>

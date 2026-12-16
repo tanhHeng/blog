@@ -6,6 +6,7 @@ import GridMarks from '../components/GridMarks.astro';
 import ShootingStars from '../components/ShootingStars.astro';
 import MouseCircle from '../components/MouseCircle.astro';
 import PageTransitionVeil from '../components/PageTransitionVeil.astro';
+import SearchPalette from '../components/SearchPalette.astro';
 import '../styles/global.scss';
 import '../styles/cursors.scss';
 import '../styles/search.scss';
@@ -59,6 +60,7 @@ const entryVariant = routes[routePath(Astro.url.pathname)]?.variant ?? 'plain';
     <GridMarks />
     <MouseCircle />
     <Navbar activePage={activePage} />
+    <SearchPalette />
     <script type="application/json" is:inline data-transition-routes set:html={transitionRoutes}></script>
     <div class="page-content">
       <slot />

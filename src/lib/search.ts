@@ -315,6 +315,12 @@ const groupNames: Record<SearchDoc["kind"], string> = {
   novel: "Novel",
 }
 
+/** The site-wide search's results for an empty query: every page, then the three latest articles. */
+export const idleDocs = (docs: SearchDoc[]) => [
+  ...docs.filter((doc) => doc.kind === "page"),
+  ...docs.filter((doc) => doc.kind === "article").slice(0, 3),
+]
+
 export interface ResultListOptions {
   input: HTMLInputElement
   list: HTMLElement
