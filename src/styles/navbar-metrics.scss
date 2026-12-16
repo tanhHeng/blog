@@ -1,0 +1,7 @@
+// The navbar's box, for layouts placed around it. Variables only: `@use` this, not `Navbar.scss`, whose rules
+// would be copied (dead, under the user's own scope) into every stylesheet that loads it.
+
+$navbar-margin-left: 3.5rem;
+$navbar-margin-vertical: 2.5rem;
+$title-font-size: 1.75rem;
+$navbar-actual-height: $title-font-size + 2 * $navbar-margin-vertical;

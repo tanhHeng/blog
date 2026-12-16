@@ -1,15 +1,9 @@
 @use "../styles/global.scss" as *;
+@use "navbar-metrics" as *;
 
-// Spacing variables
-$navbar-margin-left: 3.5rem;
-$navbar-margin-vertical: 2.5rem;
 $content-font-size: 1.5rem;
 $circle-size: 1.25rem;
 $circle-margin-top: 0.2rem;
-
-// Font size variables
-$title-font-size: 1.75rem;
-$navbar-actual-height: $title-font-size + 2 * $navbar-margin-vertical;
 
 .navbar {
   position: relative;
