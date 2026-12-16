@@ -64,7 +64,7 @@ This repository contains `TANH.MOE`, a personal editorial blog for tanh_Heng. It
 ├── src/
 │   ├── pages/              File-based routes
 │   │   ├── index.astro     Homepage and its section navigation behavior
-│   │   ├── 404.astro       Not-found page
+│   │   ├── 404.astro       Not-found page (a wrong note, with a prefilled search)
 │   │   ├── search.json.ts  Site search index, built with the site
 │   │   └── articles/       Markdown article routes
 │   ├── components/         Reusable visual and interactive Astro components
@@ -110,6 +110,8 @@ The shared layout stack is:
 2. `ArticleLayout.astro` wraps Markdown articles with article metadata, reading content, a generated table of contents, article-specific decorations, and `lang="zh-CN"` metadata. Code blocks scroll horizontally inside their `code`, so the language caption stays in the top-right corner; its script adds an always-visible copy icon button right of the caption (the icon turns into a drawn check, or a cross on failure, for 1.6s).
 
 The homepage and 404 use `BaseLayout.astro` directly and place `TextDecorations` and `HeroSection` themselves. The only background grid is the site-wide `DynamicCircles` mask; pages do not draw a static grid texture of their own.
+
+`src/pages/404.astro` is a lost page as a wrong note. After the reveal, a shooting star falls down the grid's diagonal carrying the ring that lands as the "0" of 404 and bursts into four shards; the missing path is struck through, and five white keys (C–G) dip left to right. Four keys lead home, About, the novel, and the archive; the third, E, is missing, and pressing the gap lets the star fall again and sounds E against F (Web Audio, only on that press). Below, a search is prefilled with the words of the missing path, matching any of them until edited, with the three latest articles for an empty query.
 
 Astro `<ClientRouter />` enables same-origin client-side routing while preserving full-page fallback for unsupported routes. `BaseLayout.astro` installs it in the shared head, persists the navbar, background circles, pointer circle, and transition veil, and serializes the route transition table (`routeTransitions` in `src/lib/pageTransitions.ts`: each route's veil variant and text) into every page; the root view transition itself is `none`. Add a route there when adding a page that should not use the plain fade. `transitionCoordinator.ts` hooks `astro:before-preparation` and runs each navigation as one sequence on the veil: (1) the variant's cover starts immediately; (2) 30% into the cover, the veil text enters inside it (the cover's clip keeps it hidden where it has not reached); if the next document is still loading 500ms after the click, the dots below the text grow in from nothing as their first pulse, keep pulsing until it arrives, and burst (scale up and fade) from their current size the moment it does, while faster loads show no dots; (3) once the document has loaded, the cover is complete, and the text entrance has finished, the DOM swaps under it, and the reveal plays on `astro:page-load`. The swap waits for the text entrance because Chromium stops painting while Astro swaps inside `startViewTransition`, which makes running veil animations jump. Every veil animation, the dots included, runs through the Web Animations API because the persisted veil is re-inserted at swap, which would restart CSS animations. `prefers-reduced-motion` skips the whole sequence. The navbar keeps one live DOM node and synchronizes its active link from the incoming document before swap.
 

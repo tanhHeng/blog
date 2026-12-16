@@ -2,51 +2,663 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroSection from '../components/HeroSection.astro';
 import TextDecorations from '../components/TextDecorations.astro';
+
+// A lost page as a wrong note. The "0" of 404 is the ring a shooting star carries down the grid's diagonal:
+// it lands in place and bursts into four shards. Below, five white keys (C to G) lead back to the site, except
+// the third, E, which is missing; pressing the gap lets the star fall again and sounds E against F. Last, a
+// search prefilled with the words of the missing path (`src/lib/search.ts`).
+const keys = [
+  { label: 'Home', href: '/' },
+  { label: 'About', href: '/about' },
+  { label: '404' },
+  { label: 'Novel', href: '/novel' },
+  { label: 'Archive', href: '/articles' },
+];
+// Black keys stand over the seams after C, D, and F.
+const blackSeams = [1, 2, 4];
+const shards = [-24, 68, 152, 246];
 ---
 
-<BaseLayout activePage="error" title="TANH.MOE" showFootnote={false}>
-    <TextDecorations />
-    <div class="container">
-        <p>404 Not Found</p>
-    </div>
-    <HeroSection />
+<BaseLayout activePage="error" title="404 | TANH.MOE" showFootnote={false}>
+  <TextDecorations />
+  <main class="lost" data-lost>
+    <p class="lost-kicker">
+      <span class="lost-rule" aria-hidden="true"><span></span><span></span><span></span></span>
+      Error <span>/</span> Not Found
+    </p>
+
+    <h1 class="lost-numeral">
+      <span class="visually-hidden">404</span>
+      <span class="lost-digits" aria-hidden="true">
+        <span>4</span>
+        <span class="lost-zero">
+          <span class="lost-carry"></span>
+          <span class="lost-burst"></span>
+          {shards.map((angle) => <span class="lost-shard" style={`--angle: ${angle}deg`}></span>)}
+          <span class="lost-star"><span class="lost-tail"></span><span class="lost-head"></span></span>
+        </span>
+        <span>4</span>
+      </span>
+    </h1>
+
+    <p class="lost-line">这一页，走错了一个音。</p>
+    <p class="lost-path"><code data-lost-path></code></p>
+
+    <nav class="lost-keys" aria-label="回到别处">
+      {keys.map((key, index) =>
+        key.href ? (
+          <a class="lost-key" href={key.href} style={`--key: ${index}`}><span class="key-label">{key.label}</span></a>
+        ) : (
+          <button class="lost-key is-missing" type="button" style={`--key: ${index}`} aria-label="缺失的琴键" data-lost-replay>
+            <span class="key-label">{key.label}</span>
+          </button>
+        ),
+      )}
+      {blackSeams.map((seam) => <span class="lost-black" style={`--seam: ${seam}`} aria-hidden="true"></span>)}
+    </nav>
+    <p class="lost-signature">This key was never on the piano.</p>
+
+    <section class="lost-search" aria-labelledby="lost-search-label">
+      <label class="lost-search-label" id="lost-search-label" for="lost-search-input">或者，找找看</label>
+      <input
+        class="lost-search-input"
+        id="lost-search-input"
+        type="search"
+        placeholder="搜索文章、小说与页面"
+        autocomplete="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="lost-search-results"
+        aria-autocomplete="list"
+        data-lost-input
+      />
+      <p class="lost-search-status" data-lost-status aria-live="polite"></p>
+      <div class="lost-results" id="lost-search-results" role="listbox" aria-label="搜索结果" data-lost-results></div>
+    </section>
+  </main>
+  <HeroSection />
 </BaseLayout>
 
-<style scoped lang="scss">
-@use '../styles/global.scss' as *;
+<script>
+  import { onPageLoad } from '../lib/pageLifecycle';
+  import { bindResultList } from '../lib/search';
+  import { pageEntryRevealing } from '../lib/transitionCoordinator';
 
-.container {
-    position: fixed;
-    inset: 0 auto 0 0;
+  // Path words that say nothing about what was sought.
+  const IGNORED = /^(html?|php|index|articles?|novel|about|page)$/i;
+  const FALL_DELAY = 240;
+  // E4 against F4: the missing key and the one beside it, a minor second apart.
+  const WRONG_NOTE = [329.63, 349.23];
+
+  onPageLoad((scope) => {
+    const lost = document.querySelector<HTMLElement>('[data-lost]');
+    const input = lost?.querySelector<HTMLInputElement>('[data-lost-input]');
+    const list = lost?.querySelector<HTMLElement>('[data-lost-results]');
+    if (!lost || !input || !list) return;
+
+    let path = location.pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      // A malformed escape: show the path as it came.
+    }
+    lost.querySelector('[data-lost-path]')!.textContent = path;
+
+    // Until edited, the prefilled words may match only in part.
+    let edited = false;
+    scope.listen(input, 'input', () => {
+      edited = true;
+    });
+    input.value = path
+      .split(/[/\-_.+\s]+/)
+      .filter((word) => word.length > 1 && !IGNORED.test(word))
+      .join(' ');
+    bindResultList(scope, {
+      input,
+      list,
+      status: lost.querySelector<HTMLElement>('[data-lost-status]') ?? undefined,
+      limit: 3,
+      idle: (docs) => docs.filter((doc) => doc.kind === 'article').slice(0, 3),
+      any: () => !edited,
+    }).update();
+
+    // Restarting the class restarts every animation it carries.
+    const fall = () => {
+      lost.classList.remove('is-falling');
+      void lost.offsetWidth;
+      lost.classList.add('is-falling');
+    };
+    void pageEntryRevealing.then(() => scope.timeout(fall, FALL_DELAY));
+
+    let audio: AudioContext | undefined;
+    const wrongNote = () => {
+      audio ??= new AudioContext();
+      const now = audio.currentTime;
+      WRONG_NOTE.forEach((frequency, index) => {
+        const start = now + index * 0.012;
+        const oscillator = audio!.createOscillator();
+        const gain = audio!.createGain();
+        oscillator.type = 'triangle';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.05, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.6);
+        oscillator.connect(gain).connect(audio!.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 1.7);
+      });
+    };
+    const replay = lost.querySelector<HTMLElement>('[data-lost-replay]');
+    if (replay) {
+      scope.listen(replay, 'click', () => {
+        fall();
+        wrongNote();
+      });
+    }
+    scope.cleanup(() => void audio?.close());
+  });
+</script>
+
+<style lang="scss">
+  @use '../styles/global.scss' as *;
+
+  $ease: cubic-bezier(0.22, 1, 0.36, 1);
+  // Distance grows with the square of time, as the site's shooting stars fall.
+  $fall-easing: cubic-bezier(0.55, 0.085, 0.68, 0.53);
+  $fall: 1100ms;
+  $fall-distance: 42vmin;
+  $white-width: 3.4rem;
+  $white-gap: 4px;
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  // The column left of the hero, as on the homepage; the whole width on narrow screens.
+  .lost {
+    position: relative;
     z-index: 2;
     box-sizing: border-box;
-    width: calc(100vw - 70.5vh);
-    min-width: 0;
-    height: 100dvh;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 0 2rem;
+    width: calc(100vw - 70.5vh);
+    min-width: 0;
+    // The navbar's in-flow box (`$navbar-actual-height` in `Navbar.scss`) sits above; together they fill the
+    // viewport.
+    min-height: calc(100dvh - 6.75rem);
+    padding: 1rem 2rem 3rem;
+    color: $content-color;
+    text-align: center;
+  }
 
-    p {
-        margin: 0;
-        color: $primary-blue;
-        font-size: clamp(2.5rem, 4vw, 3rem);
-        line-height: 1.1;
-        text-align: center;
-        white-space: nowrap;
+  .lost-kicker {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin: 0;
+    color: $primary-blue;
+    font-family: $font-family-heading;
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+
+    > span:not(.lost-rule) {
+      color: $ex-light-blue;
     }
-}
+  }
 
-@media (max-width: 900px) {
-    .container {
-        width: 100%;
-        padding: 0 1.25rem;
+  .lost-rule {
+    display: flex;
+    gap: 0.4rem;
 
-        p {
-            font-size: clamp(2rem, 11vw, 3rem);
-            text-shadow: 0 0 1.5rem rgba(255, 255, 255, 0.95);
-        }
+    span {
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 50%;
+      background: $ex-light-blue;
+
+      &:nth-child(2) {
+        background: $light-blue;
+      }
+
+      &:nth-child(3) {
+        background: $primary-blue;
+      }
     }
-}
+  }
+
+  .lost-numeral {
+    margin: 0.4rem 0 0;
+    color: $primary-blue;
+    font-family: $font-family-default;
+    font-size: clamp(5.5rem, 9vw, 8.5rem);
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .lost-digits {
+    display: flex;
+    align-items: center;
+    gap: 0.08em;
+  }
+
+  // The zero: a box the size of the ring, which every part of the star is centred on.
+  .lost-zero {
+    position: relative;
+    width: 0.62em;
+    height: 0.62em;
+    margin-top: 0.06em;
+
+    > span {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+    }
+  }
+
+  .lost-carry,
+  .lost-burst {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    translate: -50% -50%;
+  }
+
+  .lost-carry {
+    border: 2px solid $primary-blue;
+  }
+
+  .lost-burst {
+    border: 1px solid rgba($primary-blue, 0.3);
+    opacity: 0;
+  }
+
+  // A zero-size anchor turned onto the diagonal: the tail trails along its x axis.
+  .lost-star {
+    width: 0;
+    height: 0;
+    transform: rotate(45deg);
+  }
+
+  .lost-head {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: $primary-blue;
+    box-shadow:
+      0 0 0 1.5px rgba($ex-light-blue, 0.6),
+      0 0 6px 1px rgba($light-blue, 0.35);
+    translate: -50% -50%;
+    animation: lost-glow 3.2s ease-in-out infinite;
+  }
+
+  .lost-tail {
+    position: absolute;
+    top: -0.5px;
+    right: 0;
+    width: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba($primary-blue, 0.08) 45%, rgba($primary-blue, 0.45));
+  }
+
+  .lost-shard {
+    width: 0.16em;
+    height: calc(0.16em * 0.28);
+    background: $primary-blue;
+    clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%);
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--angle));
+  }
+
+  .is-falling {
+    .lost-star {
+      animation: lost-star-fall $fall $fall-easing backwards;
+    }
+
+    .lost-tail {
+      animation: lost-tail $fall linear;
+    }
+
+    .lost-carry {
+      animation: lost-carry-fall $fall $fall-easing backwards;
+    }
+
+    .lost-burst {
+      animation: lost-burst 1400ms ease-out $fall;
+    }
+
+    .lost-shard {
+      animation: lost-shard 1100ms ease-out $fall;
+    }
+
+    .lost-path code::after {
+      animation: lost-strike 700ms $ease calc($fall + 300ms) backwards;
+    }
+
+    .lost-key {
+      animation: lost-key-wave 640ms ease-in-out calc($fall + 400ms + var(--key) * 90ms);
+    }
+
+    .lost-key.is-missing {
+      animation-name: lost-key-flicker;
+    }
+  }
+
+  @keyframes lost-star-fall {
+    from {
+      opacity: 0;
+      transform: rotate(45deg) translateX(calc(-1.414 * $fall-distance));
+    }
+
+    10% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes lost-tail {
+    85% {
+      width: 5rem;
+    }
+
+    to {
+      width: 0;
+    }
+  }
+
+  @keyframes lost-carry-fall {
+    from {
+      border-width: 1px;
+      border-color: rgba($primary-blue, 0.35);
+      opacity: 0;
+      transform: translate(calc(-1 * $fall-distance), calc(-1 * $fall-distance)) scale(0.25);
+    }
+
+    10% {
+      opacity: 1;
+    }
+
+    92% {
+      border-width: 1px;
+      border-color: rgba($primary-blue, 0.35);
+    }
+  }
+
+  @keyframes lost-burst {
+    from {
+      opacity: 1;
+      scale: 1;
+    }
+
+    to {
+      opacity: 0;
+      scale: 2.4;
+    }
+  }
+
+  @keyframes lost-shard {
+    from {
+      opacity: 1;
+      transform: translate(-50%, -50%) rotate(var(--angle)) translateX(0.3em);
+    }
+
+    to {
+      opacity: 0;
+      transform: translate(-50%, -50%) rotate(var(--angle)) translateX(0.85em);
+    }
+  }
+
+  @keyframes lost-glow {
+    50% {
+      opacity: 0.55;
+    }
+  }
+
+  .lost-line {
+    margin: 1.5rem 0 0;
+    font-size: $font-size-larger-1;
+    letter-spacing: 0.08em;
+  }
+
+  // The missing path, struck through from the left once the star lands.
+  .lost-path {
+    max-width: 100%;
+    margin: 0.6rem 0 0;
+
+    code {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      overflow: hidden;
+      color: $light-blue;
+      font-family: $font-family-code;
+      font-size: 0.85rem;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
+
+      &:empty {
+        display: none;
+      }
+
+      &::after {
+        position: absolute;
+        top: 52%;
+        right: 0;
+        left: 0;
+        height: 1px;
+        background: $light-blue;
+        content: '';
+        transform-origin: left;
+      }
+    }
+  }
+
+  @keyframes lost-strike {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  // Five white keys a few pixels apart, as in the homepage coda; black keys straddle the seams from the top,
+  // ringed in the page colour.
+  .lost-keys {
+    position: relative;
+    display: flex;
+    gap: $white-gap;
+    height: 7.5rem;
+    margin-top: 2.5rem;
+  }
+
+  .lost-key {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: $white-width;
+    height: 100%;
+    padding: 0 0 0.75rem;
+    border: 1px solid $ex-light-blue;
+    border-top: none;
+    border-radius: 0 0 3px 3px;
+    background: transparent;
+    color: $light-blue;
+    font: inherit;
+    text-decoration: none;
+    cursor: var(--cursor-pointer);
+    transition:
+      transform 220ms ease-out,
+      border-color 220ms ease-out,
+      background-color 220ms ease-out,
+      color 220ms ease-out;
+
+    &:hover,
+    &:focus-visible {
+      z-index: 1;
+      border-color: $primary-blue;
+      background: rgba($ex-light-blue, 0.28);
+      color: $primary-blue;
+      outline: none;
+      transform: translateY(3px);
+    }
+
+    &.is-missing {
+      border: 1px dashed $light-blue;
+      border-top: none;
+      color: rgba($light-blue, 0.7);
+    }
+  }
+
+  .key-label {
+    font-family: $font-family-heading;
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+  }
+
+  .lost-black {
+    position: absolute;
+    top: 0;
+    left: calc(var(--seam) * ($white-width + $white-gap) - $white-gap / 2);
+    z-index: 2;
+    width: calc($white-width * 0.62);
+    height: 60%;
+    border-radius: 0 0 1px 1px;
+    background: $light-blue;
+    box-shadow: 0 0 0 3px #fff;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+
+  @keyframes lost-key-wave {
+    50% {
+      translate: 0 3px;
+      border-color: $light-blue;
+    }
+  }
+
+  @keyframes lost-key-flicker {
+    30%,
+    70% {
+      opacity: 0.35;
+    }
+  }
+
+  .lost-signature {
+    margin: 1.4rem 0 0;
+    color: $primary-blue;
+    font-family: $font-family-special;
+    font-size: 2.4rem;
+    line-height: 1;
+  }
+
+  .lost-search {
+    width: min(30rem, 100%);
+    margin-top: 2.5rem;
+    text-align: left;
+  }
+
+  .lost-search-label {
+    display: block;
+    color: $primary-blue;
+    font-family: $font-family-default;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+  }
+
+  .lost-search-input {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 0.2rem 0 0.45rem;
+    border: 0;
+    border-radius: 0;
+    background:
+      linear-gradient($light-blue, $light-blue) left bottom / 0 1px no-repeat,
+      linear-gradient($ex-light-blue, $ex-light-blue) left bottom / 100% 1px no-repeat;
+    color: $content-color;
+    font-family: $font-family-default;
+    font-size: 1.2rem;
+    caret-color: $primary-blue;
+    outline: none;
+    appearance: none;
+    transition: background-size 420ms $ease;
+
+    &::placeholder {
+      color: $light-blue;
+      opacity: 0.8;
+    }
+
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+
+    &:focus {
+      background-size:
+        100% 1px,
+        100% 1px;
+    }
+  }
+
+  .lost-search-status {
+    min-height: 1em;
+    margin: 0.45rem 0 0.2rem;
+    color: $light-blue;
+    font-family: $font-family-heading;
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-align: right;
+  }
+
+  @media (max-width: 900px) {
+    .lost {
+      width: 100%;
+      // Narrow, the navbar is fixed over the page and leaves only its top margin in flow.
+      min-height: calc(100dvh - 1.25rem);
+      padding: 5.5rem 1.25rem 3rem;
+      text-shadow: 0 0 1.5rem rgba(255, 255, 255, 0.95);
+    }
+
+    .lost-numeral {
+      font-size: clamp(4.5rem, 24vw, 6rem);
+    }
+
+    .lost-keys {
+      --white: min(#{$white-width}, calc((100vw - 2.5rem) / 5 - #{$white-gap}));
+      height: 6rem;
+    }
+
+    .lost-key {
+      width: var(--white);
+    }
+
+    .lost-black {
+      left: calc(var(--seam) * (var(--white) + #{$white-gap}) - #{$white-gap} / 2);
+      width: calc(var(--white) * 0.62);
+    }
+
+    .lost-signature {
+      font-size: 1.9rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .is-falling :is(.lost-star, .lost-tail, .lost-carry, .lost-burst, .lost-shard, .lost-key),
+    .is-falling .lost-path code::after,
+    .lost-head {
+      animation: none;
+    }
+
+    .lost-key {
+      transition: none;
+    }
+  }
 </style>
