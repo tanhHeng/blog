@@ -1,0 +1,123 @@
+@use "global" as *;
+
+// Site search results (`bindResultList` in `src/lib/search.ts`), for every result list. Loaded once by
+// `BaseLayout.astro`. The active result carries the navbar's stripe, swept in from the left and wiped away
+// towards the right, and its diamond fills; matches sit on a lower stripe.
+
+.search-hit {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  padding: 0.55rem 0.6rem 0.6rem 0;
+  color: $content-color;
+  text-decoration: none;
+  outline: none;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgba($ex-light-blue, 0.38);
+    content: "";
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 260ms ease-out;
+  }
+
+  &.is-active::before {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+
+  &.is-new {
+    animation: search-hit-in 360ms ease-out backwards;
+    animation-delay: calc(var(--order, 0) * 28ms);
+  }
+
+  mark {
+    background: linear-gradient(transparent 45%, $ex-light-blue 45%);
+    color: inherit;
+  }
+}
+
+.hit-diamond {
+  grid-row: 1 / span 3;
+  align-self: start;
+  justify-self: center;
+  width: 0.42rem;
+  height: 0.42rem;
+  margin-top: 0.45rem;
+  box-sizing: border-box;
+  border: 1px solid $light-blue;
+  rotate: 45deg;
+  transition:
+    background-color 260ms ease-out,
+    border-color 260ms ease-out;
+
+  .search-hit.is-active & {
+    border-color: $primary-blue;
+    background: $primary-blue;
+  }
+}
+
+.hit-kicker {
+  overflow: hidden;
+  color: $light-blue;
+  font-family: $font-family-heading;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hit-title {
+  margin-top: 0.1rem;
+  overflow: hidden;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color 260ms ease-out;
+
+  .search-hit.is-active & {
+    color: $primary-blue;
+  }
+}
+
+.hit-snippet {
+  display: -webkit-box;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: rgba($content-color, 0.72);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// Matches on the page a result opened, until the next press or key.
+::highlight(search-hit) {
+  background-color: $ex-light-blue;
+  color: $content-color;
+}
+
+@keyframes search-hit-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-hit,
+  .search-hit::before,
+  .hit-diamond,
+  .hit-title {
+    transition: none;
+  }
+
+  .search-hit.is-new {
+    animation: none;
+  }
+}

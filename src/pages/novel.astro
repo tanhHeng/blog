@@ -88,7 +88,8 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
 ---
 
 <BaseLayout activePage="Novel" lang="zh-CN" title={`${title} | TANH.MOE`} description={tagline} showFootnote={false}>
-  <div class="novel" data-novel>
+  <!-- `data-hash-routes`: the page handles its own fragments, so the site search pushes them with a `popstate`. -->
+  <div class="novel" data-novel data-hash-routes>
     <div class="stage" aria-hidden="true">
       <div class="stage-camera" data-stage-camera>
         <div class="stage-drift" data-stage-drift>
@@ -318,8 +319,8 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
               <h3 class="reader-title" id={`${chapter.id}-title`} tabindex="-1">{chapter.name}</h3>
             </header>
             <div class="prose" set:html={chapter.html} />
-            {chapter.sections.map((section) => (
-              <section class="reader-section">
+            {chapter.sections.map((section, sectionIndex) => (
+              <section class="reader-section" id={`${chapter.id}-s${sectionIndex + 1}`}>
                 <h4 class="reader-section-title">{section.title}</h4>
                 <div class="prose" set:html={section.html} />
               </section>
