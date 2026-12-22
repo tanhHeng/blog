@@ -1,15 +1,133 @@
 @use "global" as *;
 
-// Site search results (`bindResultList` in `src/lib/search.ts`), for every result list. Loaded once by
-// `BaseLayout.astro`. The active result carries the navbar's stripe, swept in from the left and wiped away
-// towards the right, and its diamond fills; matches sit on a lower stripe.
+// Site search results (`bindResultList` in `src/lib/search.ts`), for every result list, and the parts the
+// navbar's inline search and the search palette share. Loaded once by `BaseLayout.astro`. The active result
+// carries the navbar's stripe, swept in from the left, thinning out towards the right, and wiped away that
+// way, and its diamond fills; matches sit on a lower stripe.
+
+// The mist the search palette lays over the page: thick where the results stand, thinner around them. A page
+// may set `--search-paper` (its colour) and `--search-mist-edge` (its thinnest) on `html`.
+:root {
+  --search-mist: radial-gradient(
+    ellipse 64rem 54rem at min(50%, 40rem) 20rem,
+    color-mix(in srgb, var(--search-paper, #fff) 93%, transparent) 42%,
+    color-mix(in srgb, var(--search-paper, #fff) var(--search-mist-edge, 62%), transparent)
+  );
+}
+
+// Follows its only child's height (`trackUnfold`), so results open, grow, and shrink in one motion.
+.search-unfold {
+  height: var(--unfold, 0px);
+  overflow: hidden;
+  transition: height 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+// The list's ends fade instead of cutting a result in half; its padding keeps the first and last clear.
+.search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 0.75rem;
+  scrollbar-width: thin;
+  scrollbar-color: $ex-light-blue transparent;
+  mask-image: linear-gradient(transparent, #000 0.75rem calc(100% - 0.75rem), transparent);
+  container-type: inline-size;
+
+  &[data-empty] {
+    display: none;
+  }
+}
+
+.search-group + .search-group {
+  margin-top: 0.9rem;
+}
+
+// A group's name, in line with its titles, runs out into a hairline, like a contents heading.
+.search-group-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 0.25rem;
+  padding-left: 1.4rem;
+  color: $light-blue;
+  font-family: $font-family-heading;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  line-height: 1.6;
+
+  &::after {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, $ex-light-blue, transparent);
+    content: "";
+  }
+
+  // Keys returning to a group's first result bring its name back into view too.
+  + .search-hit {
+    scroll-margin-top: 1.5rem;
+  }
+}
+
+.search-empty {
+  display: none;
+  margin: 0;
+  padding: 2rem 1rem 1.75rem;
+  color: $light-blue;
+  font-size: 0.9rem;
+  text-align: center;
+
+  span {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: $primary-blue;
+    font-family: $font-family-special;
+    font-size: 2.1rem;
+    line-height: 1.1;
+  }
+
+  .search-results[data-empty] + & {
+    display: block;
+    animation: search-hit-in 360ms ease-out backwards;
+  }
+}
+
+.search-keys {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0 2.15rem;
+  padding: 0.6rem 0 0.75rem;
+  color: $light-blue;
+  font-size: 0.75rem;
+
+  span {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  kbd {
+    color: $primary-blue;
+    font-family: $font-family-heading;
+    font-size: 0.74rem;
+  }
+}
+
+// `--enter-delay` holds the entrance back while the search around the list is still opening; `--enter-step`
+// is the time between one line and the next, `--enter-time` how long each takes.
+.search-hit.is-new,
+.search-group-name.is-new {
+  animation: search-hit-in var(--enter-time, 360ms) ease-out backwards;
+  animation-delay: calc(var(--enter-delay, 0ms) + var(--order, 0) * var(--enter-step, 28ms));
+}
 
 .search-hit {
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: 1.4rem minmax(0, 1fr);
-  padding: 0.55rem 0.6rem 0.6rem 0;
+  padding: 0.5rem 0.6rem 0.55rem 0;
   color: $content-color;
   text-decoration: none;
   outline: none;
@@ -18,7 +136,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: rgba($ex-light-blue, 0.38);
+    background: linear-gradient(90deg, rgba($ex-light-blue, 0.6), rgba($ex-light-blue, 0));
     content: "";
     transform: scaleX(0);
     transform-origin: right;
@@ -30,9 +148,13 @@
     transform-origin: left;
   }
 
-  &.is-new {
-    animation: search-hit-in 360ms ease-out backwards;
-    animation-delay: calc(var(--order, 0) * 28ms);
+  // A result that enters already active sweeps its stripe in as well.
+  &.is-new.is-active::before {
+    transition-delay: var(--enter-delay, 0ms);
+
+    @starting-style {
+      transform: scaleX(0);
+    }
   }
 
   mark {
@@ -69,6 +191,7 @@
   letter-spacing: 0.1em;
   white-space: nowrap;
   text-overflow: ellipsis;
+  transition: color 260ms ease-out;
 }
 
 .hit-title {
@@ -78,7 +201,9 @@
   line-height: 1.45;
   white-space: nowrap;
   text-overflow: ellipsis;
-  transition: color 260ms ease-out;
+  transition:
+    color 260ms ease-out,
+    translate 260ms ease-out;
 
   .search-hit.is-active & {
     color: $primary-blue;
@@ -96,6 +221,33 @@
   -webkit-line-clamp: 2;
 }
 
+// Wide enough, a result reads like a line of a contents page: title on the left, where it is from on the right.
+@container (min-width: 28rem) {
+  .search-hit {
+    grid-template-columns: 1.4rem minmax(0, 1fr) fit-content(15rem);
+  }
+
+  .hit-diamond {
+    grid-row: 1;
+    margin-top: 0.67rem;
+  }
+
+  .hit-title {
+    grid-area: 1 / 2;
+    align-self: baseline;
+  }
+
+  .hit-kicker {
+    grid-area: 1 / 3;
+    align-self: baseline;
+    padding-left: 1.25rem;
+  }
+
+  .hit-snippet {
+    grid-column: 2 / -1;
+  }
+}
+
 // Matches on the page a result opened, until the next press or key.
 ::highlight(search-hit) {
   background-color: $ex-light-blue;
@@ -110,14 +262,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .search-unfold,
   .search-hit,
   .search-hit::before,
   .hit-diamond,
+  .hit-kicker,
   .hit-title {
     transition: none;
   }
 
-  .search-hit.is-new {
+  .search-hit.is-new,
+  .search-group-name.is-new,
+  .search-results[data-empty] + .search-empty {
     animation: none;
   }
 }

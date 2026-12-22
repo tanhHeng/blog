@@ -1352,6 +1352,10 @@ const contentsEntries: { id: string; label: string; chapters?: Chapter[] }[] = [
     // Scene-to-scene movement is glided by the page script, so no CSS snapping or smooth scrolling here.
     scrollbar-gutter: stable;
     overscroll-behavior-y: none;
+    // The site search lays a mist of the book's own paper here, thicker, since the night is dark under it.
+    --search-paper: #{$sheet-surface};
+    --search-mist-edge: 86%;
+    --search-mist-far: 40%;
   }
 
   :global(body:has(.novel)) {
@@ -1368,8 +1372,9 @@ const contentsEntries: { id: string; label: string; chapters?: Chapter[] }[] = [
   // (or View all clears the opening mist) the bar turns to moonlight, and the hover stripe to a translucent
   // blue the moonlit text stays legible on. The brand circles keep their palette. Without a script-set
   // scene (before the first page load), the bar stays dark on the opening mist; once a navigation away
-  // starts (`is-leaving`), it returns to its default colours for the next page.
-  $night-navbar: "html:has(.novel[data-active-scene]:not([data-active-scene='intro'], .is-leaving), .novel.is-browsing:not(.is-leaving) .novel-panel[open]:not(.is-closing)) .navbar";
+  // starts (`is-leaving`), it returns to its default colours for the next page; so it does while the site
+  // search lies over the page in its light mist.
+  $night-navbar: "html:has(.novel[data-active-scene]:not([data-active-scene='intro'], .is-leaving), .novel.is-browsing:not(.is-leaving) .novel-panel[open]:not(.is-closing)) .navbar:not(:has(> .navbar-content[data-search='open']))";
 
   :global(html:has(.novel) .navbar :is(.title, .divider)) {
     transition: color 240ms ease-out;

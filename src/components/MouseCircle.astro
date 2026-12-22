@@ -56,6 +56,7 @@
     // Set when the page moved under a resting pointer: the target is looked up again.
     let stale = inside;
     let shape: Shape = 'default';
+    let quiet = false;
     let overPage = false;
 
     // The cursor is a manual popover, in the top layer, so it stays above modal dialogs as long as it is shown
@@ -77,6 +78,7 @@
       // The page's cursor does not reach the viewport's scrollbars, where the system arrow shows instead.
       overPage = x < root.clientWidth && y < root.clientHeight;
       shape = shapeOf(target);
+      quiet = Boolean(target?.closest('[data-cursor-quiet]'));
     };
 
     const hideCircle = () => circle.classList.remove('is-visible', 'is-pressed');
@@ -108,6 +110,7 @@
       circle.style.setProperty('--y', `${y}px`);
       circle.classList.toggle('is-link', shape === 'link');
       circle.classList.toggle('is-text', shape === 'text');
+      circle.classList.toggle('is-quiet', quiet);
       // Over text the disc stands upright as a highlighter behind the caret: no stretch, and the heading
       // settles on the nearest upright turn so it never spins back.
       const upright = shape === 'text';
@@ -197,7 +200,7 @@
     // The elements persist across navigation; the next page re-reads what lies under the pointer.
     scope.cleanup(() => {
       cursor.classList.remove('is-pressed');
-      circle.classList.remove('is-link', 'is-text', 'is-pressed');
+      circle.classList.remove('is-link', 'is-text', 'is-quiet', 'is-pressed');
       circle.style.setProperty('--stretch', '0');
     });
   });
@@ -398,6 +401,12 @@
       width: 0.55rem;
       height: 1.5rem;
       background: rgba($light-blue, 0.3);
+    }
+
+    // Over something small that must stay readable (`data-cursor-quiet`), only the cursor itself remains.
+    &.is-quiet::before,
+    &.is-quiet::after {
+      opacity: 0;
     }
 
     &.is-pressed {

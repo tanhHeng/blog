@@ -14,14 +14,15 @@ const navLinks = [
     <div class="brand">
       <a href="/" class="title">TANH.MOE</a>
       <!-- The search entry: on hover the darkest circle slides onto the first and opens into a search field;
-           pressed, the field runs on over the links and takes input, its results dropping below the navbar. -->
+           pressed, the field runs on over the links, a mist spreads over the page, and the results surface
+           along the arc of a great circle, both around the same centre. -->
       <div class="search-entry" data-search-entry>
-        <button class="circles" type="button" data-search-open aria-label="搜索" aria-keyshortcuts="Control+K Meta+K /" aria-expanded="false" aria-controls="navbar-search-sheet" title="搜索 (Ctrl K)">
+        <button class="circles" type="button" data-search-open data-cursor-quiet aria-label="搜索" aria-keyshortcuts="Control+K Meta+K /" aria-expanded="false" aria-controls="navbar-search-sheet" title="搜索 (Ctrl K)">
           <span class="circle circle-ex-light"></span>
           <span class="circle circle-light"></span>
           <span class="circle circle-place"></span>
         </button>
-        <div class="circles-field">
+        <div class="circles-field" data-cursor-quiet>
           <span class="circles-field-text" aria-hidden="true">Search<kbd>/</kbd></span>
           <input
             class="circles-field-input"
@@ -38,16 +39,19 @@ const navLinks = [
             tabindex="-1"
             data-search-field
           />
+          <p class="circles-field-status" data-search-drop-status aria-live="polite"></p>
         </div>
         <div class="search-drop" id="navbar-search-sheet" data-search-drop>
-          <p class="search-drop-status" data-search-drop-status aria-live="polite"></p>
-          <div class="search-drop-results" id="navbar-search-results" role="listbox" aria-label="搜索结果" data-search-drop-results></div>
-          <p class="search-drop-empty" aria-hidden="true"><span>Silence, between the notes.</span>没有找到相关的内容。</p>
-          <p class="search-drop-keys" aria-hidden="true">
+          <div class="search-drop-body">
+            <div class="search-results" id="navbar-search-results" role="listbox" aria-label="搜索结果" data-search-drop-results></div>
+            <p class="search-empty" aria-hidden="true"><span>Silence, between the notes.</span>没有找到相关的内容。</p>
+          </div>
+          <p class="search-keys" aria-hidden="true">
             <span><kbd>↑</kbd><kbd>↓</kbd>选择</span>
             <span><kbd>↵</kbd>打开</span>
             <span><kbd>Esc</kbd>收起</span>
           </p>
+          <div class="search-orbit" data-search-orbit aria-hidden="true"><span class="orbit-ring" data-orbit-ring></span></div>
         </div>
       </div>
       <span class="divider" data-search-yields>|</span>
@@ -63,15 +67,24 @@ const navLinks = [
       ))}
     </div>
   </div>
+  <div class="search-mist" data-search-mist aria-hidden="true"></div>
+  <div class="search-tide" data-search-tide aria-hidden="true"></div>
 </nav>
 
 <script>
   import { onPageLoad } from '../lib/pageLifecycle';
-  import { bindResultList, idleDocs } from '../lib/search';
+  import { bindResultList, idleDocs, trackUnfold, warmIndex } from '../lib/search';
 
   // The inline search, on desktop pointers. `SearchPalette.astro` owns the triggers (the circles, Ctrl/⌘ K,
   // `/`) and hands them here with a `site-search:inline` event whenever the navbar can take input; elsewhere
   // it opens itself. The navbar persists across pages, so the open state is cleared when a page leaves.
+  //
+  // `data-search` is `open`, `closing` until the results have cleared and the field drawn back, or absent.
+  // `data-search-from` (`preview` or `idle`) stays only while the search opens: it carries the opening's
+  // delays, which must not hold back results that come in later.
+  const OPENING = 500;
+  const CLOSING = 700;
+
   onPageLoad((scope) => {
     const content = document.getElementById('site-navbar');
     const entry = content?.querySelector<HTMLElement>('[data-search-entry]');
@@ -79,22 +92,68 @@ const navLinks = [
     const input = entry?.querySelector<HTMLInputElement>('[data-search-field]');
     const drop = entry?.querySelector<HTMLElement>('[data-search-drop]');
     const list = entry?.querySelector<HTMLElement>('[data-search-drop-results]');
-    if (!content || !entry || !button || !input || !drop || !list) return;
+    const orbit = entry?.querySelector<HTMLElement>('[data-search-orbit]');
+    const ring = orbit?.querySelector<HTMLElement>('[data-orbit-ring]');
+    const mist = document.querySelector<HTMLElement>('[data-search-mist]');
+    const tide = document.querySelector<HTMLElement>('[data-search-tide]');
+    const nav = tide?.parentElement;
+    if (!content || !entry || !button || !input || !drop || !list || !orbit || !ring || !mist || !tide || !nav) return;
     const links = content.querySelector<HTMLElement>('.nav-links');
     const yields = content.querySelectorAll<HTMLElement>('[data-search-yields]');
 
     const isOpen = () => content.dataset.search === 'open';
+    let phaseTimer = 0;
 
     const close = (refocus = false) => {
       if (!isOpen()) return;
-      delete content.dataset.search;
+      content.dataset.search = 'closing';
       delete content.dataset.searchFrom;
+      scope.clearTimeout(phaseTimer);
+      phaseTimer = scope.timeout(() => delete content.dataset.search, CLOSING);
       button.setAttribute('aria-expanded', 'false');
       yields.forEach((element) => (element.inert = false));
       input.tabIndex = -1;
       if (refocus) button.focus({ preventScroll: true });
       else if (entry.contains(document.activeElement)) input.blur();
+      orbit.style.setProperty('--turn', '0rad');
     };
+
+    trackUnfold(scope, drop);
+
+    // Strings the lines of the list along the ring's rim, each by the point its bead stands at, and turns the
+    // ring until its own bead meets the active one. All in the drop's coordinates, y from the ring's centre.
+    let arranging = false;
+    const arrange = () => {
+      if (arranging) return;
+      arranging = true;
+      const bends: [line: HTMLElement, bend: number][] = [];
+      let turn: number | undefined;
+      scope.frame(() => {
+        const radius = ring.offsetWidth / 2;
+        const centreX = orbit.offsetLeft + ring.offsetLeft + radius;
+        const centreY = orbit.offsetTop + ring.offsetTop + radius;
+        const first = list.querySelector<HTMLElement>('.search-hit');
+        const bead = first?.querySelector<HTMLElement>('.hit-diamond');
+        if (!first || !bead) return;
+        const beadX = list.offsetLeft + first.offsetLeft + bead.offsetLeft + bead.offsetWidth / 2;
+        const beadY = bead.offsetTop + bead.offsetHeight / 2;
+        const scrolled = list.scrollTop;
+        for (const line of list.querySelectorAll<HTMLElement>('.search-group-name, .search-hit')) {
+          const hit = line.classList.contains('search-hit');
+          const inList = line.offsetTop - scrolled + (hit ? beadY : line.offsetHeight / 2);
+          const y = list.offsetTop + inList - centreY;
+          bends.push([line, centreX + Math.sqrt(Math.max(radius ** 2 - y ** 2, 0)) - beadX]);
+          if (line.classList.contains('is-active') && inList > 0 && inList < list.clientHeight) turn = Math.asin(y / radius);
+        }
+      }, 'read');
+      scope.frame(() => {
+        arranging = false;
+        for (const [line, bend] of bends) line.style.setProperty('--bend', `${bend.toFixed(1)}px`);
+        orbit.toggleAttribute('data-astray', turn === undefined);
+        if (turn !== undefined && isOpen()) orbit.style.setProperty('--turn', `${turn.toFixed(4)}rad`);
+      }, 'write');
+    };
+    scope.listen(list, 'scroll', arrange, { passive: true });
 
     const results = bindResultList(scope, {
       input,
@@ -103,24 +162,36 @@ const navLinks = [
       limit: 8,
       grouped: true,
       idle: idleDocs,
+      brief: true,
+      onActive: arrange,
       onOpen: () => close(),
     });
 
     const open = () => {
       // Opened from the resting circles, the field slides and widens in one go rather than from the preview.
-      if (!button.matches(':hover, :focus-visible')) content.dataset.searchFrom = 'idle';
+      content.dataset.searchFrom = button.matches(':hover, :focus-visible') ? 'preview' : 'idle';
+      scope.clearTimeout(phaseTimer);
+      phaseTimer = scope.timeout(() => delete content.dataset.searchFrom, OPENING);
       // The field runs from the circles to the end of the links it covers.
       const from = entry.getBoundingClientRect().left;
       const to = links ? links.getBoundingClientRect().right : from;
       entry.style.setProperty('--search-width', `${Math.max(to - from, 352)}px`);
+      // The mist shares the great circle's centre. It must be settled in the resting style before the
+      // opening's transition starts from there.
+      const circle = ring.getBoundingClientRect();
+      nav.style.setProperty('--orbit-x', `${circle.left + circle.width / 2}px`);
+      nav.style.setProperty('--orbit-y', `${circle.top + circle.height / 2}px`);
+      void getComputedStyle(tide).getPropertyValue('--spread');
       content.dataset.search = 'open';
       button.setAttribute('aria-expanded', 'true');
       yields.forEach((element) => (element.inert = true));
       input.tabIndex = 0;
       input.focus({ preventScroll: true });
       input.select();
-      results.update();
+      results.update(true);
     };
+
+    for (const type of ['pointerenter', 'focus'] as const) scope.listen(button, type, warmIndex);
 
     scope.listen(document, 'site-search:inline', () => (isOpen() ? close(true) : open()));
     scope.listen(entry, 'keydown', (event: KeyboardEvent) => {
@@ -132,9 +203,19 @@ const navLinks = [
       // Keys stay in the search: pages with global key handlers (the novel's scene glide) never see them.
       if (!((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) event.stopPropagation();
     });
-    for (const type of ['wheel', 'touchstart', 'touchmove', 'touchend'] as const) {
+    // While the search is open only its results scroll; the page under the mist stays where it is.
+    const holdPage = (event: WheelEvent) => {
+      if (!isOpen()) return;
+      event.stopPropagation();
+      const scrolls = event.target instanceof Node && list.contains(event.target) && list.scrollHeight > list.clientHeight;
+      if (!scrolls && !event.ctrlKey) event.preventDefault();
+    };
+    for (const surface of [entry, mist]) scope.listen(surface, 'wheel', holdPage, { passive: false });
+    for (const type of ['touchstart', 'touchmove', 'touchend'] as const) {
       scope.listen(drop, type, (event: Event) => event.stopPropagation(), { passive: true });
     }
+    // A press beside a result or on the scrollbar keeps the focus, whose loss would close the search.
+    scope.listen(drop, 'mousedown', (event: MouseEvent) => event.preventDefault());
     scope.listen(document, 'pointerdown', (event: PointerEvent) => {
       if (isOpen() && !(event.target instanceof Node && entry.contains(event.target))) close();
     });
@@ -143,7 +224,11 @@ const navLinks = [
     });
     // The pointer may leave a narrow window for a wide one without a press.
     scope.listen(window, 'resize', () => close());
-    scope.cleanup(() => close());
+    // The page's scope takes the closing timer with it, so the marks go at once.
+    scope.cleanup(() => {
+      close();
+      delete content.dataset.search;
+    });
   });
 </script>
 

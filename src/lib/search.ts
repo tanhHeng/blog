@@ -79,6 +79,9 @@ function loadIndex() {
   return index
 }
 
+/** Fetches the index ahead of the first search, on a hint that one is coming. A failure is retried on use. */
+export const warmIndex = () => void loadIndex().catch(() => undefined)
+
 export const termsOf = (query: string) => [
   ...new Set(query.toLowerCase().split(/\s+/).filter(Boolean)),
 ]
@@ -331,15 +334,33 @@ export interface ResultListOptions {
   grouped?: boolean
   /** Results shown for an empty query, from the full document list. */
   idle?: (docs: SearchDoc[]) => SearchDoc[]
+  /** Leaves the excerpts out of an empty query's results, which then read as a plain contents list. */
+  brief?: boolean
   /** Whether a document may match only some of the terms. */
   any?: () => boolean
+  /** Runs when another result becomes the active one, and after every render. */
+  onActive?: () => void
   /** Runs before a result opens. */
   onOpen?: () => void
 }
 
 export interface ResultList {
-  /** Re-reads the input and renders. */
-  update(): void
+  /** Re-reads the input and renders. `fresh` (the list is just being shown) lets every result enter anew. */
+  update(fresh?: boolean): void
+}
+
+/**
+ * Keeps `--unfold` on `wrapper` at the height of its first child, so CSS can transition heights and positions
+ * as the results open, grow, and shrink. The child must not take its height from the wrapper.
+ */
+export function trackUnfold(scope: PageScope, wrapper: HTMLElement) {
+  const body = wrapper.firstElementChild
+  if (!body) return
+  const observer = new ResizeObserver(([entry]) => {
+    wrapper.style.setProperty("--unfold", `${entry.borderBoxSize[0].blockSize}px`)
+  })
+  observer.observe(body)
+  scope.observe(observer)
 }
 
 /**
@@ -356,7 +377,8 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
   let version = 0
   const prefix = `${list.id || "search"}-hit`
 
-  const setActive = (next: number) => {
+  // Pointing at a result half out of view must not scroll it away from under the pointer; only keys reveal.
+  const setActive = (next: number, reveal: boolean) => {
     const items = list.querySelectorAll<HTMLElement>(".search-hit")
     active = items.length === 0 ? -1 : (next + items.length) % items.length
     items.forEach((item, at) => {
@@ -366,8 +388,9 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
     const current = items[active]
     if (current) {
       input.setAttribute("aria-activedescendant", current.id)
-      current.scrollIntoView({ block: "nearest" })
+      if (reveal) current.scrollIntoView({ block: "nearest" })
     } else input.removeAttribute("aria-activedescendant")
+    options.onActive?.()
   }
 
   const itemOf = (hit: SearchHit, at: number) => {
@@ -421,20 +444,24 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
         heading.className = "search-group-name"
         heading.ariaHidden = "true"
         heading.textContent = groupNames[kind]
+        heading.style.setProperty("--order", String(Math.min(at, 8)))
+        if (!members.some((hit) => shown.has(keyOf(hit)))) heading.classList.add("is-new")
         group.append(heading, ...members.map((hit) => itemOf(hit, at++)))
         fragment.append(group)
       }
     } else fragment.append(...hits.map((hit) => itemOf(hit, at++)))
     list.replaceChildren(fragment)
+    list.scrollTop = 0
     shown = new Set(hits.map(keyOf))
-    setActive(0)
+    setActive(0, false)
   }
 
   const setStatus = (text: string) => {
     if (status) status.textContent = text
   }
 
-  const update = () => {
+  const update = (fresh = false) => {
+    if (fresh) shown.clear()
     const current = ++version
     terms = termsOf(input.value)
     const pending = scope.timeout(() => setStatus("Loading…"), 150)
@@ -448,7 +475,9 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
             doc,
             url: doc.url,
             kicker: doc.kicker,
-            snippet: excerpt(doc.sections.find((section) => section.text)?.text ?? "", []),
+            snippet: options.brief
+              ? ""
+              : excerpt(doc.sections.find((section) => section.text)?.text ?? "", []),
           }))
           setStatus("")
         } else {
@@ -478,13 +507,13 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
   scope.listen(input, "input", (event) => {
     if (!(event as InputEvent).isComposing) update()
   })
-  scope.listen(input, "compositionend", update)
+  scope.listen(input, "compositionend", () => update())
   scope.listen(input, "keydown", (event) => {
     // Safari sends the Enter that ends an IME composition with `isComposing` false but key code 229.
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
-      setActive(active + (event.key === "ArrowDown" ? 1 : -1))
+      setActive(active + (event.key === "ArrowDown" ? 1 : -1), true)
     } else if (event.key === "Enter" && active >= 0) {
       event.preventDefault()
       open(active)
@@ -493,7 +522,7 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
   scope.listen(list, "pointermove", (event) => {
     const item =
       event.target instanceof Element ? event.target.closest<HTMLElement>(".search-hit") : null
-    if (item && Number(item.dataset.index) !== active) setActive(Number(item.dataset.index))
+    if (item && Number(item.dataset.index) !== active) setActive(Number(item.dataset.index), false)
   })
   scope.listen(list, "click", (event) => {
     const item =

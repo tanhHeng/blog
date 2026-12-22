@@ -5,8 +5,46 @@ $content-font-size: 1.5rem;
 $circle-size: 1.25rem;
 $circle-margin-top: 0.2rem;
 $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
+// The open search: its field's height, and the field's paper (`--search-paper` lets a page match its own).
+$search-field-height: 2.75rem;
+$search-paper: var(--search-paper, rgba(255, 255, 255, 0.96));
+// The open search's great circle: its radius, and how far right of the field's start its rim reaches.
+$orbit-radius: 52rem;
+$orbit-reach: 13rem;
+// The open mist's radius: from the great circle's centre past the page's furthest corner.
+$mist-reach: hypot(100vw - var(--orbit-x), 100vh);
+
+// How far the open mist has spread from the circle's centre; registered so that it can transition.
+@property --spread {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+// A hairline ring around the mist's centre, `$behind` its edge.
+@function mist-ring($color, $behind) {
+  @return radial-gradient(
+    circle at var(--orbit-x) var(--orbit-y),
+    transparent calc(var(--spread) - #{$behind} - 1.5px),
+    $color calc(var(--spread) - #{$behind} - 0.5px),
+    transparent calc(var(--spread) - #{$behind} + 0.5px)
+  );
+}
+
+// The mist's paper (`--paper`) with `$tint` of light blue in it, at `$strength`.
+@function mist-tone($tint, $strength) {
+  @return color-mix(
+    in srgb,
+    color-mix(in srgb, $ex-light-blue $tint, var(--paper)) $strength,
+    transparent
+  );
+}
 
 .navbar {
+  // The great circle's centre on the page, left of its edge; the script measures it as the search opens.
+  --orbit-x: -25rem;
+  --orbit-y: 3.5rem;
+
   position: relative;
   z-index: 10;
   margin-left: $navbar-margin-left;
@@ -36,10 +74,14 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
   // Previewed (hover, keyboard focus, or while the search palette is open; desktop only), in overlapping
   // phases on one ease: the other two circles blur away while the darkest slides left onto the first;
   // before it arrives it begins widening rightward, its colour turning gradually from the circle's blue to
-  // white; the caret and "Search" fade in from a blur as it settles. Opened (`data-search="open"` on
-  // `.navbar-content`, set by the navbar's script): the field grows taller and runs on over the links,
-  // which blur away, takes input, and drops its results below. Closing runs the phases backwards, so each
-  // state carries its own `transition` timings for the way into it.
+  // paper; the caret and "Search" fade in from a blur as it settles. Opened (`data-search="open"` on
+  // `.navbar-content`, set by the navbar's script): the field, a pill throughout, runs on over the links,
+  // which blur away; a small circle stays as its prompt, the page blurs (`.search-mist`), and a tide of light
+  // blue mist (`.search-tide`) spreads over it from the left edge, around the centre of a great circle, two
+  // rings running with its edge. The circle's arc then draws down from the field, and the results surface
+  // along it one after another; the circle turns to bring its bead to the active one. Closing (`"closing"`)
+  // clears the results and draws the mist back before the field follows. Each state carries its own
+  // `transition` timings for the way into it.
   .search-entry {
     position: relative;
   }
@@ -96,7 +138,7 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
     width: $circle-size;
     height: $circle-size;
     overflow: hidden;
-    border-radius: $circle-size;
+    border-radius: $search-field-height;
     background-color: $primary-blue;
     box-shadow: inset 0 0 0 1px rgba($light-blue, 0);
     translate: 2 * ($circle-size + $circle-size) -50%;
@@ -107,6 +149,20 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
       height 360ms $search-ease 60ms,
       background-color 380ms ease-in-out 60ms,
       box-shadow 260ms ease-out;
+
+    // The open field's prompt, centred over the results' diamonds.
+    &::before {
+      position: absolute;
+      top: calc(50% - 0.25rem);
+      left: 1.2rem;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+      background: $primary-blue;
+      content: "";
+      scale: 0;
+      transition: scale 180ms ease-out;
+    }
   }
 
   .circles-field-text {
@@ -137,13 +193,11 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
     kbd {
       margin-left: auto;
-      padding: 0 0.25rem;
-      border: 1px solid $ex-light-blue;
-      color: $primary-blue;
+      padding-right: 0.2rem;
+      color: $light-blue;
       font-family: "Playfair Display SC", serif;
-      font-size: 0.6rem;
+      font-size: 0.66rem;
       font-style: normal;
-      line-height: 1.3;
     }
   }
 
@@ -152,7 +206,7 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
     inset: 0;
     box-sizing: border-box;
     width: 100%;
-    padding: 0 1.1rem;
+    padding: 0 7rem 0 2.15rem;
     border: 0;
     background: none;
     color: $content-color;
@@ -165,13 +219,30 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
     transition: opacity 120ms ease-out;
 
     &::placeholder {
-      color: $light-blue;
+      color: $primary-blue;
       font-style: italic;
     }
 
     &::-webkit-search-cancel-button {
       appearance: none;
     }
+  }
+
+  // The result count, at the end of the open field.
+  .circles-field-status {
+    position: absolute;
+    top: 50%;
+    right: 1.4rem;
+    margin: 0;
+    color: $primary-blue;
+    font-family: "Playfair Display SC", serif;
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    opacity: 0;
+    translate: 0 -50%;
+    pointer-events: none;
+    transition: opacity 120ms ease-out;
   }
 
   // The links and the divider before them step aside while the field runs over them.
@@ -181,117 +252,209 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
       filter 260ms ease-out 200ms;
   }
 
-  // Results, dropping below the open field.
+  // The results under the open field, strung along the great circle's rim: the script shifts each line by
+  // `--bend` to where the rim stands at its height, so a scrolled list runs along the arc.
   .search-drop {
+    --enter-step: 16ms;
+    --enter-time: 200ms;
+
     position: absolute;
-    top: calc(100% + 1.5rem);
-    left: -1rem;
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    width: calc(var(--search-width, 22rem) + 2rem);
-    max-height: min(62vh, 34rem);
-    padding: 0.9rem 1.25rem 0.8rem;
-    border: 1px solid $ex-light-blue;
-    background: rgba(255, 255, 255, 0.95);
-    box-shadow: 0 1.5rem 4rem rgba($content-color, 0.12);
+    top: calc(50% + #{$circle-margin-top} / 2 + #{$search-field-height} / 2 + 0.75rem);
+    left: 0;
+    width: min(var(--search-width, 22rem) + 6rem, 100vw - 18rem);
     color: $content-color;
     font-size: 1rem;
     line-height: normal;
     opacity: 0;
-    filter: blur(6px);
+    filter: blur(4px);
     visibility: hidden;
     transition:
       opacity 200ms ease-out,
       filter 200ms ease-out,
       visibility 0s linear 200ms;
-  }
 
-  .search-drop-status {
-    margin: 0 0 0.2rem;
-    color: $light-blue;
-    font-family: "Playfair Display SC", serif;
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    text-align: right;
-
-    &:empty {
-      display: none;
-    }
-  }
-
-  .search-drop-results {
-    flex: 1 1 auto;
-    min-height: 0;
-    margin: 0 -0.5rem;
-    padding: 0 0.5rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: $ex-light-blue transparent;
-
-    &[data-empty] {
-      display: none;
+    // Follows the results' height (`--unfold`, kept by `trackUnfold`) instead of jumping with it.
+    > .search-keys {
+      position: absolute;
+      top: var(--unfold, 0px);
+      left: $orbit-reach + 0.7rem;
+      margin: 0;
+      opacity: 0;
+      transition:
+        top 340ms $search-ease,
+        opacity 200ms ease-out;
     }
 
-    :global(.search-group-name) {
-      margin: 0.75rem 0 0.2rem;
-      color: $light-blue;
-      font-family: "Playfair Display SC", serif;
-      font-size: 0.7rem;
-      letter-spacing: 0.16em;
+    :global(.search-results) {
+      position: relative;
     }
 
-    :global(.search-group:first-child > .search-group-name) {
-      margin-top: 0.2rem;
+    // Leaves room for the furthest shift.
+    :global(.search-group) {
+      width: calc(100% - #{$orbit-reach - 1.4rem});
     }
-  }
 
-  .search-drop-empty {
-    display: none;
-    margin: 1.25rem 0 1rem;
-    color: $light-blue;
-    font-size: 0.9rem;
-    text-align: center;
+    :global(.search-group-name),
+    :global(.search-hit) {
+      translate: var(--bend, 0px);
+    }
 
-    span {
-      display: block;
-      margin-bottom: 0.3rem;
+    // The active result is underlined by a hairline from its bead, swept in from the left, instead of carrying
+    // the stripe, whose blue would sink into the mist's.
+    :global(.search-hit)::before {
+      left: 0.7rem;
+      background: linear-gradient(
+          90deg,
+          transparent,
+          rgba($light-blue, 0.8) 2.5rem,
+          rgba($light-blue, 0)
+        )
+        bottom / 100% 1px no-repeat;
+    }
+
+    :global(.search-hit.is-active .hit-title) {
+      color: $content-color;
+      translate: 0.35rem;
+    }
+
+    :global(.search-hit.is-active .hit-kicker) {
       color: $primary-blue;
-      font-family: "Italianno", serif;
-      font-size: 2rem;
-      line-height: 1.1;
     }
 
-    .search-drop-results[data-empty] + & {
-      display: block;
+    // Beads on the rim; the active result's is the circle's own.
+    :global(.hit-diamond) {
+      border-radius: 50%;
+      background: var(--search-paper, #fff);
+      transition: opacity 200ms ease-out;
+    }
+
+    :global(.search-hit.is-active .hit-diamond) {
+      opacity: 0;
+    }
+
+    :global(.search-empty) {
+      padding-left: $orbit-reach;
     }
   }
 
-  .search-drop-keys {
+  .search-drop-body {
     display: flex;
-    gap: 1.25rem;
-    margin: 0.75rem 0 0;
-    padding-top: 0.65rem;
-    border-top: 1px solid $ex-light-blue;
-    color: $light-blue;
-    font-size: 0.75rem;
+    flex-direction: column;
+    max-height: min(100vh - 11rem, 30rem);
+  }
 
-    span {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
+  // The part of the great circle beside the results, from the field's foot down; it draws downward.
+  .search-orbit {
+    position: absolute;
+    top: -0.75rem;
+    left: -3rem;
+    z-index: -1;
+    width: 18rem;
+    height: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(transparent, #000 2.5rem calc(100% - 4rem), transparent);
+    pointer-events: none;
+    transition: height 0s linear 200ms;
+  }
+
+  // The circle itself, centred level with the field. `--turn` brings its bead, at rest on its right, down the
+  // rim to the active result.
+  .orbit-ring {
+    position: absolute;
+    top: -$orbit-radius - $search-field-height * 0.5;
+    left: 3rem + $orbit-reach - 2 * $orbit-radius;
+    box-sizing: border-box;
+    width: 2 * $orbit-radius;
+    height: 2 * $orbit-radius;
+    border: 1px solid rgba($light-blue, 0.6);
+    border-radius: 50%;
+    rotate: var(--turn, 0rad);
+    transition: rotate 460ms $search-ease;
+
+    // A fainter ring inside it.
+    &::before {
+      position: absolute;
+      inset: 1.4rem;
+      border: 1px solid $ex-light-blue;
+      border-radius: 50%;
+      content: "";
     }
 
-    kbd {
-      min-width: 1.1rem;
-      padding: 0 0.3rem;
-      border: 1px solid $ex-light-blue;
-      color: $primary-blue;
-      font-family: "Playfair Display SC", serif;
-      font-size: 0.68rem;
-      line-height: 1.5;
-      text-align: center;
+    &::after {
+      position: absolute;
+      top: calc(50% - 0.3rem);
+      right: calc(-0.3rem - 0.5px);
+      width: 0.6rem;
+      height: 0.6rem;
+      border-radius: 50%;
+      background: $primary-blue;
+      box-shadow: 0 0 0 0.3rem rgba($light-blue, 0.25);
+      content: "";
+      transition: opacity 200ms ease-out;
+    }
+  }
+
+  // The active result is scrolled out of view, or there is none.
+  .search-orbit[data-astray] .orbit-ring::after {
+    opacity: 0;
+  }
+
+  // The blur under the open search, outside `.navbar-content`, whose `view-transition-name` would keep it from
+  // reaching the page. It only fades: a `backdrop-filter` clipped or masked by a moving shape is redrawn
+  // through a mask every frame and flickers, so the spreading is left to the tide.
+  .search-mist {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  // The mist's colour, concentric with the great circle: light blue from the page's left edge (about 25rem
+  // from the centre), paling evenly past the rim and under the results; still thick to their far end (36rem
+  // past the rim), then thinning to `--search-mist-far` (a page may set it on `html`) in the furthest corner.
+  // `--spread` drives its edge and rings, from just inside the page's left edge, so that it shows from the
+  // first frame (the short fade covers the soft edge already in view); everything is painted within the
+  // viewport, never on a layer the size of the circle. At rest it has no transition, so a newly measured
+  // centre takes hold at once.
+  .search-tide {
+    --paper: var(--search-paper, #fff);
+    --spread: calc(8rem - var(--orbit-x));
+
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+
+    &::before,
+    &::after {
+      position: absolute;
+      inset: 0;
+      content: "";
+    }
+
+    &::before {
+      background: radial-gradient(
+        circle farthest-corner at var(--orbit-x) var(--orbit-y),
+        mist-tone(75%, 98%) 27rem,
+        mist-tone(50%, 96%) 63rem,
+        mist-tone(22%, 92%) 79rem,
+        mist-tone(16%, 88%) max(60%, #{$orbit-radius + 36rem}),
+        mist-tone(6%, var(--search-mist-far, 25%))
+      );
+      mask-image: radial-gradient(
+        circle at var(--orbit-x) var(--orbit-y),
+        #000 calc(var(--spread) - 10rem),
+        transparent var(--spread)
+      );
+    }
+
+    &::after {
+      background: mist-ring($light-blue, 2rem), mist-ring($ex-light-blue, 8rem);
     }
   }
 
@@ -304,8 +467,8 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .circles-field {
-      background-color: rgba(255, 255, 255, 0.92);
-      box-shadow: inset 0 0 0 1px $light-blue;
+      background-color: $search-paper;
+      box-shadow: inset 0 0 0 1px rgba($light-blue, 0.6);
       translate: 0 -50%;
     }
   }
@@ -338,6 +501,35 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
       }
     }
 
+    // The results first, then the field. Only the delays differ from the way out of the preview, which must
+    // answer the pointer at once.
+    .navbar-content[data-search="closing"] {
+      .search-entry .circles-field {
+        transition-delay: 280ms, 100ms, 100ms, 100ms, 60ms;
+      }
+
+      .circle {
+        transition-delay: 360ms;
+      }
+
+      [data-search-yields] {
+        transition-delay: 220ms;
+      }
+    }
+
+    .navbar-content[data-search="closing"] ~ .search-mist {
+      transition:
+        opacity 420ms ease-in-out 160ms,
+        visibility 0s linear 620ms;
+    }
+
+    .navbar-content[data-search="closing"] ~ .search-tide {
+      transition:
+        --spread 560ms cubic-bezier(0.5, 0, 0.2, 1) 60ms,
+        opacity 160ms ease-in 460ms,
+        visibility 0s linear 620ms;
+    }
+
     // Nested under `.search-entry` to outrank the preview, which still matches while the circles keep focus.
     // From the preview the field is already out and only grows on; from the resting circles every phase
     // runs, as in the preview.
@@ -346,14 +538,21 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
       .circles-field {
         width: var(--search-width, 22rem);
-        height: 2.2rem;
+        height: $search-field-height;
         pointer-events: auto;
+        // Clear enough for the mist to show through, but only once the links under it have faded.
+        background-color: color-mix(in srgb, var(--search-paper, #fff) 45%, transparent);
         transition:
-          translate 360ms $search-ease,
-          width 440ms $search-ease,
-          height 440ms $search-ease,
-          background-color 300ms ease-in-out,
-          box-shadow 300ms ease-out;
+          translate 240ms $search-ease,
+          width 320ms $search-ease,
+          height 320ms $search-ease,
+          background-color 220ms ease-out 180ms,
+          box-shadow 200ms ease-out;
+
+        &::before {
+          scale: 1;
+          transition: scale 210ms $search-ease 110ms;
+        }
       }
 
       .circles-field-text {
@@ -364,38 +563,95 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
           filter 120ms ease-out;
       }
 
-      .circles-field-input {
+      .circles-field-input,
+      .circles-field-status {
         opacity: 1;
-        transition: opacity 220ms ease-out 200ms;
+        transition: opacity 150ms ease-out 130ms;
       }
 
       .search-drop {
+        --enter-delay: 110ms;
+
         opacity: 1;
         filter: blur(0);
         visibility: visible;
         transition:
-          opacity 280ms ease-out 260ms,
-          filter 280ms ease-out 260ms,
-          visibility 0s linear 260ms;
+          opacity 160ms ease-out,
+          filter 160ms ease-out,
+          visibility 0s;
+
+        > .search-keys {
+          opacity: 1;
+          transition:
+            top 340ms $search-ease,
+            opacity 160ms ease-out 260ms;
+        }
+
+        .search-orbit {
+          height: calc(var(--unfold, 0px) + 2.5rem);
+          transition: height 320ms $search-ease 110ms;
+        }
+      }
+    }
+
+    .navbar-content[data-search="open"] ~ .search-mist {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition:
+        opacity 280ms ease-out,
+        visibility 0s;
+    }
+
+    // Past the furthest corner by more than the soft edge and the rings behind it. It sets off at a pace that
+    // shows and rushes out at the end; the arc and the results start as it reaches the rim.
+    .navbar-content[data-search="open"] ~ .search-tide {
+      --spread: calc(#{$mist-reach} + 10rem);
+
+      opacity: 1;
+      visibility: visible;
+      transition:
+        --spread 360ms cubic-bezier(0.4, 0.2, 0.85, 0.5),
+        opacity 100ms ease-out,
+        visibility 0s;
+    }
+
+    // Settled: results that come in while typing enter at once.
+    .navbar-content[data-search="open"]:not([data-search-from]) .search-entry .search-drop {
+      --enter-delay: 0ms;
+      --enter-step: 28ms;
+
+      // The arc follows the results' height at once.
+      .search-orbit {
+        transition: height 340ms $search-ease;
       }
     }
 
     .navbar-content[data-search="open"][data-search-from="idle"] .search-entry {
       .circles-field {
         transition:
-          translate 360ms $search-ease,
-          width 480ms $search-ease 160ms,
-          height 480ms $search-ease 160ms,
-          background-color 460ms ease-in-out 120ms,
-          box-shadow 360ms ease-out 200ms;
+          translate 240ms $search-ease,
+          width 300ms $search-ease 60ms,
+          height 300ms $search-ease 60ms,
+          background-color 240ms ease-in-out 60ms,
+          box-shadow 200ms ease-out 100ms;
+
+        &::before {
+          transition-delay: 180ms;
+        }
       }
 
-      .circles-field-input {
-        transition-delay: 420ms;
+      .circles-field-input,
+      .circles-field-status {
+        transition-delay: 180ms;
       }
 
       .search-drop {
-        transition-delay: 420ms;
+        --enter-delay: 150ms;
+
+        .search-orbit {
+          transition-delay: 150ms;
+        }
       }
     }
 
@@ -409,10 +665,17 @@ $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
   @media (prefers-reduced-motion: reduce) {
     .circle,
     .circles-field,
+    .circles-field::before,
     .circles-field-text,
     .circles-field-input,
+    .circles-field-status,
     [data-search-yields],
-    .search-drop {
+    .search-drop,
+    .search-drop > .search-keys,
+    .search-orbit,
+    .orbit-ring,
+    .search-mist,
+    .search-tide {
       transition: none !important;
     }
 
