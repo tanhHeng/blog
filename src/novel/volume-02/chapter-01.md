@@ -1,6 +1,5 @@
 ---
 title: "下风处"
-volume: "彗星一样的旅途"
 chapter: 1
 ---
 

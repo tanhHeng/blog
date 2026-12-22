@@ -1,6 +1,5 @@
 ---
 title: "茶与酸浆果"
-volume: "没有篝火的地方"
 chapter: 2
 ---
 

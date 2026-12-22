@@ -2,11 +2,12 @@ import type { MarkdownInstance } from "astro"
 
 /**
  * The novel lives in `src/novel/` as one Markdown file per part, each with a frontmatter header:
- * `index.md` (book `title`, `tagline`), `prologue.md` (`title`), `volume-NN/chapter-NN.md` (`title`,
- * `volume`, `chapter` number; `##` headings are its sections), `codex/index.md` (`title`; body is the
- * note), `codex/world.md` (`title`, `label`), and `codex/characters/NN-name.md` (`name`, `affinity`;
- * body is an optional `*epithet*` paragraph, then `label：value` fields and free remarks). File names
- * order the characters; the `chapter` number orders chapters.
+ * `index.md` (book `title`, `tagline`), `prologue.md` (`title`), `volume-NN/index.md` (volume `title`),
+ * `volume-NN/chapter-NN.md` (`title`, `chapter` number; `##` headings are its sections), `codex/index.md`
+ * (`title`; body is the note), `codex/world.md` (`title`, `label`), and `codex/characters/NN-name.md`
+ * (`name`, `affinity`; body is an optional `*epithet*` paragraph, then `label：value` fields and free
+ * remarks). Folder names order the volumes and file names the characters; the `chapter` number orders
+ * chapters.
  */
 type Part = MarkdownInstance<Record<string, unknown>>
 
@@ -29,6 +30,7 @@ export interface Chapter {
   id: string
   /** `v<volume>`, shared by the volume's chapters. */
   volumeId: string
+  /** The volume's title. */
   volume: string
   /** Two-digit place within the volume. */
   numeral: string
@@ -40,6 +42,13 @@ export interface Chapter {
   excerpt: string
   /** Characters of text, whitespace excluded. */
   length: number
+}
+
+export interface Volume {
+  /** `v<volume>` */
+  id: string
+  title: string
+  chapters: Chapter[]
 }
 
 export interface CharacterField {
@@ -169,22 +178,20 @@ export const prologue = {
 
 export const chapters: Chapter[] = await Promise.all(
   Object.entries(parts)
-    .map(([path, file]) => ({
-      volume: Number(path.match(/\/volume-(\d+)\/[^/]+\.md$/)?.[1]),
-      file,
-    }))
-    .filter(({ volume }) => !Number.isNaN(volume))
-    .map(({ volume, file }) => ({ volume, chapter: Number(field(file, "chapter")), file }))
-    .sort((a, b) => a.volume - b.volume || a.chapter - b.chapter)
-    .map(async ({ volume, chapter, file }) => {
+    .flatMap(([path, file]) => {
+      const folder = path.match(/\/volume-(\d+)\/chapter-[^/]+\.md$/)?.[1]
+      return folder ? [{ folder, chapter: Number(field(file, "chapter")), file }] : []
+    })
+    .sort((a, b) => Number(a.folder) - Number(b.folder) || a.chapter - b.chapter)
+    .map(async ({ folder, chapter, file }) => {
       const numeral = String(chapter).padStart(2, "0")
-      const volumeId = `v${volume}`
+      const volumeId = `v${Number(folder)}`
       const html = await file.compiledContent()
       const body = outline(html)
       return {
         id: `${volumeId}-ch${numeral}`,
         volumeId,
-        volume: field(file, "volume"),
+        volume: field(part(`volume-${folder}/index.md`), "title"),
         numeral,
         number: `Chapter ${numeral}`,
         name: field(file, "title"),
@@ -198,6 +205,14 @@ export const chapters: Chapter[] = await Promise.all(
 
 if (chapters.length === 0)
   throw new Error("Novel content in src/novel/ has no `volume-NN/chapter-NN.md` file.")
+
+/** In reading order; a volume without chapters is not listed. */
+export const volumes: Volume[] = [...new Set(chapters.map((chapter) => chapter.volumeId))].map(
+  (id) => {
+    const own = chapters.filter((chapter) => chapter.volumeId === id)
+    return { id, title: own[0].volume, chapters: own }
+  },
+)
 
 const codexFile = part("codex/index.md")
 const worldFile = part("codex/world.md")

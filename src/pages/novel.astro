@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { chapters, codex, prologue, tagline, title, world, type Chapter } from '../lib/novel';
+import { chapters, codex, prologue, tagline, title, volumes, world, type Chapter } from '../lib/novel';
 
 type PanelId = 'prologue' | 'chapters' | 'codex' | 'world';
 
@@ -81,10 +81,6 @@ const minutes = (length: number) => `约 ${Math.max(1, Math.round(length / 400))
 const totalLength = chapters.reduce((sum, chapter) => sum + chapter.length, 0);
 const totalLabel = totalLength >= 10000 ? `约 ${(totalLength / 10000).toFixed(1)} 万字` : `约 ${Math.round(totalLength / 100) * 100} 字`;
 const latest = chapters[chapters.length - 1];
-const volumes = [...new Set(chapters.map((chapter) => chapter.volumeId))].map((id) => {
-  const own = chapters.filter((chapter) => chapter.volumeId === id);
-  return { id, title: own[0].volume, chapters: own };
-});
 
 // The shared contents list. Entries with chapters are volumes, all read in the one chapters panel.
 const contentsEntries: { id: string; label: string; chapters?: Chapter[] }[] = [

@@ -1,6 +1,5 @@
 ---
 title: "星星的孩子"
-volume: "没有篝火的地方"
 chapter: 3
 ---
 
