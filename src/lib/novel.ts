@@ -27,7 +27,11 @@ export interface ChapterSection {
 export interface Chapter {
   /** `v<volume>-ch<NN>`, also the chapter's deep-link hash on `/novel`. */
   id: string
+  /** `v<volume>`, shared by the volume's chapters. */
+  volumeId: string
   volume: string
+  /** Two-digit place within the volume. */
+  numeral: string
   number: string
   name: string
   html: string
@@ -173,13 +177,16 @@ export const chapters: Chapter[] = await Promise.all(
     .map(({ volume, file }) => ({ volume, chapter: Number(field(file, "chapter")), file }))
     .sort((a, b) => a.volume - b.volume || a.chapter - b.chapter)
     .map(async ({ volume, chapter, file }) => {
-      const number = String(chapter).padStart(2, "0")
+      const numeral = String(chapter).padStart(2, "0")
+      const volumeId = `v${volume}`
       const html = await file.compiledContent()
       const body = outline(html)
       return {
-        id: `v${volume}-ch${number}`,
+        id: `${volumeId}-ch${numeral}`,
+        volumeId,
         volume: field(file, "volume"),
-        number: `Chapter ${number}`,
+        numeral,
+        number: `Chapter ${numeral}`,
         name: field(file, "title"),
         html: body.html,
         sections: body.children.map((section) => ({ title: section.title, html: section.html })),

@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { chapters, codex, prologue, tagline, title, world } from '../lib/novel';
+import { chapters, codex, prologue, tagline, title, world, type Chapter } from '../lib/novel';
 
 type PanelId = 'prologue' | 'chapters' | 'codex' | 'world';
 
@@ -81,10 +81,18 @@ const minutes = (length: number) => `约 ${Math.max(1, Math.round(length / 400))
 const totalLength = chapters.reduce((sum, chapter) => sum + chapter.length, 0);
 const totalLabel = totalLength >= 10000 ? `约 ${(totalLength / 10000).toFixed(1)} 万字` : `约 ${Math.round(totalLength / 100) * 100} 字`;
 const latest = chapters[chapters.length - 1];
-const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((volume) => ({
-  volume,
-  chapters: chapters.filter((chapter) => chapter.volume === volume),
-}));
+const volumes = [...new Set(chapters.map((chapter) => chapter.volumeId))].map((id) => {
+  const own = chapters.filter((chapter) => chapter.volumeId === id);
+  return { id, title: own[0].volume, chapters: own };
+});
+
+// The shared contents list. Entries with chapters are volumes, all read in the one chapters panel.
+const contentsEntries: { id: string; label: string; chapters?: Chapter[] }[] = [
+  { id: 'prologue', label: prologue.title },
+  ...volumes.map((volume) => ({ id: volume.id, label: volume.title, chapters: volume.chapters })),
+  { id: 'codex', label: codex.title },
+  { id: 'world', label: world.label },
+];
 ---
 
 <BaseLayout activePage="Novel" lang="zh-CN" title={`${title} | TANH.MOE`} description={tagline} showFootnote={false}>
@@ -246,12 +254,12 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
 
           {volumes.map((group) => (
             <section class="overview-group" aria-labelledby={`overview-${group.chapters[0].id}`}>
-              <h3 class="overview-group-title" id={`overview-${group.chapters[0].id}`}>{group.volume}</h3>
+              <h3 class="overview-group-title" id={`overview-${group.chapters[0].id}`}>{group.title}</h3>
               <ol class="overview-list">
                 {group.chapters.map((chapter) => (
                   <li>
                     <button class="overview-entry" type="button" data-chapter-open={chapter.id} data-progress-entry={chapter.id}>
-                      <span class="overview-numeral">{String(chapters.indexOf(chapter) + 1).padStart(2, '0')}</span>
+                      <span class="overview-numeral">{chapter.numeral}</span>
                       <span class="overview-name">
                         {chapter.name}
                         {chapter === latest && <span class="overview-latest">Latest</span>}
@@ -300,20 +308,20 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       <div class="panel-body" data-panel-body>
         <p class="panel-epigraph">{tagline}</p>
         <div class="prose prologue-prose" set:html={prologue.html} />
-        <button class="panel-next" type="button" data-open-panel="chapters">继续阅读 · {chapters[0].volume}</button>
+        <button class="panel-next" type="button" data-volume-open={volumes[0].id}>继续阅读 · {volumes[0].title}</button>
       </div>
     </dialog>
 
     <dialog class="novel-panel" id="panel-chapters" aria-labelledby="panel-chapters-title">
       <header class="panel-header">
         <p class="panel-kicker">02 <span>/</span> Chapters</p>
-        <h2 class="panel-title" id="panel-chapters-title">{chapters[0].volume}</h2>
+        <h2 class="panel-title" id="panel-chapters-title">{volumes[0].title}</h2>
         <button class="panel-back" type="button" data-open-panel="index" data-view-all aria-label="返回目录"><span>Contents</span></button>
         <button class="panel-close" type="button" data-panel-close aria-label="关闭"></button>
       </header>
       <div class="panel-body" data-panel-body>
         {chapters.map((chapter, index) => (
-          <article class="chapter-reader" data-chapter={chapter.id} aria-labelledby={`${chapter.id}-title`} hidden={index > 0}>
+          <article class="chapter-reader" data-chapter={chapter.id} data-volume={chapter.volumeId} aria-labelledby={`${chapter.id}-title`} hidden={index > 0}>
             <header class="reader-header">
               <p class="reader-number">{chapter.volume} · {chapter.number}</p>
               <h3 class="reader-title" id={`${chapter.id}-title`} tabindex="-1">{chapter.name}</h3>
@@ -349,29 +357,24 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
         ))}
       </div>
       <!-- The book's contents, shared by every panel: the script moves this one node into whichever panel
-      opens. Top level mirrors the panels; the volume's chapters sit beneath it. The 目录 toggle and its fold
-      only act on narrow screens. -->
+      opens. Top level: the panels, with one entry per volume; each volume's chapters sit beneath it. The 目录
+      toggle and its fold only act on narrow screens. -->
       <nav class="chapter-aside" data-contents aria-label="目录">
         <button class="contents-toggle" type="button" data-contents-toggle aria-expanded="false" aria-controls="novel-contents">目录</button>
         <div class="contents-fold" id="novel-contents">
           <ol>
-            {[
-              { panel: 'prologue', label: prologue.title },
-              { panel: 'chapters', label: chapters[0].volume },
-              { panel: 'codex', label: codex.title },
-              { panel: 'world', label: world.label },
-            ].map((entry) => (
+            {contentsEntries.map((entry) => (
               <li>
-                <button type="button" data-open-panel={entry.panel} data-contents-panel={entry.panel}>
+                <button type="button" data-open-panel={entry.chapters ? undefined : entry.id} data-volume-open={entry.chapters && entry.id} data-contents-panel={entry.id}>
                   <span class="rail-title">{entry.label}</span>
                 </button>
-                {entry.panel === 'chapters' && (
+                {entry.chapters && (
                   <div class="chapter-aside-fold">
-                    <ol class="chapter-aside-chapters" style={`--count: ${chapters.length}`}>
-                      {chapters.map((chapter, chapterIndex) => (
+                    <ol class="chapter-aside-chapters" style={`--count: ${entry.chapters.length}`}>
+                      {entry.chapters.map((chapter, chapterIndex) => (
                         <li style={`--i: ${chapterIndex}`}>
-                          <button type="button" data-chapter-open={chapter.id} aria-current={chapterIndex === 0 ? 'true' : undefined}>
-                            <span class="rail-numeral">{String(chapterIndex + 1).padStart(2, '0')}</span>
+                          <button type="button" data-chapter-open={chapter.id} aria-current={chapter === chapters[0] ? 'true' : undefined}>
+                            <span class="rail-numeral">{chapter.numeral}</span>
                             <span class="rail-title">{chapter.name}</span>
                           </button>
                         </li>
@@ -778,6 +781,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     const readers = Array.from(chaptersPanel.querySelectorAll<HTMLElement>('[data-chapter]'));
     const readingOrder = ['prologue', ...readers.map((reader) => reader.dataset.chapter ?? '')];
     let currentChapter = readers.find((reader) => !reader.hidden)?.dataset.chapter ?? readingOrder[1];
+    const volumeOf = (chapter: string | undefined) => readers.find((reader) => reader.dataset.chapter === chapter)?.dataset.volume;
 
     // Reading progress, kept in this browser only: the last place read (`entry` is `prologue` or a chapter id,
     // `section` the chapter section at the sheet's upper part) and the parts read to their end. Site data may
@@ -863,9 +867,9 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     const contents = root.querySelector<HTMLElement>('[data-contents]');
     const contentsToggle = contents?.querySelector<HTMLElement>('[data-contents-toggle]');
     // Narrow screens only (the toggle is hidden wider): the contents fold under a 目录 button and close again
-    // once an entry is picked or the panel closes. There, an entry with nested entries (the volume) only
-    // unfolds them (`aria-expanded`); only a leaf opens anything. Each time the contents open, the volume
-    // starts unfolded exactly when its panel is the one showing, as on wide screens.
+    // once an entry is picked or the panel closes. There, an entry with nested entries (a volume) only
+    // unfolds them (`aria-expanded`); only a leaf opens anything. Each time the contents open, a volume
+    // starts unfolded exactly when one of its chapters is showing, as on wide screens.
     const narrowContents = window.matchMedia('(max-width: 1099px)');
     const branches = Array.from(contents?.querySelectorAll<HTMLElement>('[data-contents-panel]') ?? []).filter((entry) =>
       entry.nextElementSibling?.classList.contains('chapter-aside-fold'),
@@ -939,10 +943,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       // the previous state rather than starting at the new one.
       if (contents) {
         void contents.offsetHeight;
-        contents.querySelectorAll<HTMLElement>('[data-contents-panel]').forEach((entry) => {
-          if (entry.dataset.contentsPanel === id) entry.setAttribute('aria-current', 'true');
-          else entry.removeAttribute('aria-current');
-        });
+        markContents(id);
       }
       if (ghosts.length === 0) return;
       // The arriving parts are picked before the ghosts go in: a ghost header is also a `.panel-header`, and
@@ -964,12 +965,25 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       }
     };
 
-    // Shows one chapter's reader and marks it in the contents, leaving the sheet's scroll and focus alone.
+    // Marks the open panel's entry in the contents; for the chapters panel, the volume being read.
+    const markContents = (panelId: string) => {
+      const current = panelId === 'chapters' ? volumeOf(currentChapter) : panelId;
+      contents?.querySelectorAll<HTMLElement>('[data-contents-panel]').forEach((entry) => {
+        if (entry.dataset.contentsPanel === current) entry.setAttribute('aria-current', 'true');
+        else entry.removeAttribute('aria-current');
+      });
+    };
+
+    // Shows one chapter's reader, titles the sheet with its volume, and marks it in the contents, leaving the
+    // sheet's scroll and focus alone.
+    const chaptersTitle = chaptersPanel.querySelector<HTMLElement>('.panel-title');
     const markChapter = (id: string) => {
       currentChapter = id;
       readers.forEach((reader) => {
         reader.hidden = reader.dataset.chapter !== id;
       });
+      const volumeTitle = contents?.querySelector(`[data-contents-panel="${volumeOf(id)}"] .rail-title`)?.textContent;
+      if (chaptersTitle && volumeTitle) chaptersTitle.textContent = volumeTitle;
       contents?.querySelectorAll<HTMLElement>('[data-chapter-open]').forEach((entry) => {
         if (entry.dataset.chapterOpen === id) entry.setAttribute('aria-current', 'true');
         else entry.removeAttribute('aria-current');
@@ -984,19 +998,30 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
 
     const swapChapter = (panel: HTMLDialogElement, id: string) => {
       markChapter(id);
+      markContents('chapters');
       restoreChapterScroll();
       panel.querySelector<HTMLElement>(`[data-chapter="${id}"] .reader-title`)?.focus({ preventScroll: true });
       scheduleTrack(panel);
     };
 
+    // Marked before the panel opens, so the contents unfold the right volume straight away.
     const openChapter = (id: string) => {
+      markChapter(id);
       void openPanel('chapters');
       swapChapter(chaptersPanel, id);
     };
+    // A volume opens on the chapter last shown if that is one of its own, otherwise on its first.
+    const openVolume = (volume: string) => {
+      const chapter = volumeOf(currentChapter) === volume ? currentChapter : readers.find((reader) => reader.dataset.volume === volume)?.dataset.chapter;
+      if (!chapter) return;
+      if (chaptersPanel.open) void showChapter(chaptersPanel, chapter);
+      else openChapter(chapter);
+    };
 
     // Chapter changes cross-fade the reading content only (linear blur and opacity, no movement); the sheet
-    // header and the chapter list never animate. The leaving reader is lifted out of flow at the spot it was
-    // showing, so it fades out over the arriving content while that fades in. Clicks while it runs are dropped.
+    // header stays still, except that its title cross-fades too when the volume changes. The leaving reader is
+    // lifted out of flow at the spot it was showing, so it fades out over the arriving content while that fades
+    // in. Clicks while it runs are dropped.
     let chapterTurning = false;
     const showChapter = async (panel: HTMLDialogElement, id: string) => {
       const body = panel.querySelector<HTMLElement>('[data-panel-body]');
@@ -1014,6 +1039,21 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       // corrects for it (and for anything else that moved).
       const anchor = leaving.firstElementChild ?? leaving;
       const anchorTop = anchor.getBoundingClientRect().top;
+      let titleGhost: HTMLElement | undefined;
+      if (chaptersTitle && volumeOf(leaving.dataset.chapter) !== volumeOf(id)) {
+        titleGhost = chaptersTitle.cloneNode(true) as HTMLElement;
+        titleGhost.removeAttribute('id');
+        titleGhost.setAttribute('aria-hidden', 'true');
+        Object.assign(titleGhost.style, {
+          position: 'absolute',
+          top: `${chaptersTitle.offsetTop}px`,
+          left: `${chaptersTitle.offsetLeft}px`,
+          boxSizing: 'border-box',
+          width: `${chaptersTitle.offsetWidth}px`,
+          margin: '0',
+          pointerEvents: 'none',
+        });
+      }
       swapChapter(panel, id);
       const top = leavingRect.top - bodyRect.top - body.clientTop;
       Object.assign(leaving.style, {
@@ -1029,11 +1069,16 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       const fades = [leaving.animate(fadeOut, { ...crossFade, fill: 'forwards' }).finished];
       const arriving = panel.querySelector<HTMLElement>(`[data-chapter="${id}"]`);
       if (arriving) fades.push(arriving.animate(fadeIn, crossFade).finished);
+      if (chaptersTitle && titleGhost) {
+        chaptersTitle.after(titleGhost);
+        fades.push(titleGhost.animate(fadeOut, { ...crossFade, fill: 'forwards' }).finished, chaptersTitle.animate(fadeIn, crossFade).finished);
+      }
       try {
         await Promise.all(fades);
       } catch {
         // Cancelled (the page is leaving); the cleanup below still restores the reader.
       } finally {
+        titleGhost?.remove();
         leaving.getAnimations().forEach((animation) => animation.cancel());
         leaving.removeAttribute('style');
         leaving.inert = false;
@@ -1091,6 +1136,11 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
       const opener = target.closest<HTMLElement>('[data-open-panel]');
       if (opener?.dataset.openPanel) {
         openPanel(opener.dataset.openPanel);
+        return;
+      }
+      const volume = target.closest<HTMLElement>('[data-volume-open]')?.dataset.volumeOpen;
+      if (volume) {
+        openVolume(volume);
         return;
       }
       const panel = target.closest<HTMLDialogElement>('.novel-panel');
@@ -2558,7 +2608,7 @@ const volumes = [...new Set(chapters.map((chapter) => chapter.volume))].map((vol
     }
   }
 
-  // The volume's chapters show only while its panel is the open one. Everything moves at once: the fold's
+  // A volume's chapters show only while one of them is open. Everything moves at once: the fold's
   // grid row runs between the content's real height (`1fr`) and `0fr` while the chapters come into focus one
   // after another, top first, as the space opens over them; folding, they blur away from the bottom up as it
   // closes. The stagger shrinks with more chapters so the last fade still ends with the fold.
