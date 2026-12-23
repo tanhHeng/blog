@@ -214,12 +214,22 @@ const navLinks = [
     for (const type of ['touchstart', 'touchmove', 'touchend'] as const) {
       scope.listen(drop, type, (event: Event) => event.stopPropagation(), { passive: true });
     }
-    // A press beside a result or on the scrollbar keeps the focus, whose loss would close the search.
+    // A press on the results' scrollbar or a heading keeps the focus, whose loss would close the search.
     scope.listen(drop, 'mousedown', (event: MouseEvent) => event.preventDefault());
+    // The drop's box is wider than what it shows (the arc leaves its left side blank), so a press counts as
+    // inside only on something visible, or on the list's scrollbar, whose target is the list itself.
+    const holdsPress = ({ target, offsetX }: PointerEvent) =>
+      target instanceof Element &&
+      entry.contains(target) &&
+      (target.closest('.circles, .circles-field, .search-hit, .search-group-name, .search-empty, .search-keys') !== null ||
+        (target === list && offsetX >= list.clientWidth));
     scope.listen(document, 'pointerdown', (event: PointerEvent) => {
-      if (isOpen() && !(event.target instanceof Node && entry.contains(event.target))) close();
+      if (isOpen() && !holdsPress(event)) close();
     });
     scope.listen(entry, 'focusout', (event: FocusEvent) => {
+      // The window itself lost the focus (the taskbar, another window): the field is still the active element
+      // and gets the focus back with the window.
+      if (document.activeElement === event.target) return;
       if (isOpen() && !(event.relatedTarget instanceof Node && entry.contains(event.relatedTarget))) close();
     });
     // The pointer may leave a narrow window for a wide one without a press.
