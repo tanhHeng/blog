@@ -22,12 +22,15 @@ const named: Record<string, string> = {
   nbsp: " ",
 }
 
-/** Plain text of compiled HTML: block boundaries become spaces, entities are decoded, whitespace collapses. */
+/**
+ * Plain text of compiled HTML: code blocks are left out, block boundaries become spaces, entities are decoded,
+ * whitespace collapses.
+ */
 const textOf = (html: string) =>
   html
-    .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "")
+    .replace(/<(script|style|pre)\b[\s\S]*?<\/\1>/g, " ")
     .replace(
-      /<\/?(?:p|div|li|ul|ol|h[1-6]|pre|blockquote|tr|td|th|figure|figcaption|br|hr|section|table|dt|dd)\b[^>]*>/g,
+      /<\/?(?:p|div|li|ul|ol|h[1-6]|blockquote|tr|td|th|figure|figcaption|br|hr|section|table|dt|dd)\b[^>]*>/g,
       " ",
     )
     .replace(/<[^>]+>/g, "")
@@ -40,7 +43,10 @@ const textOf = (html: string) =>
     .replace(/\s+/g, " ")
     .trim()
 
-/** Splits an article at its h2–h4 headings; each section links to its heading's id. */
+/**
+ * Splits an article at its h2–h4 headings; each section links to its heading's id. The footnotes' generated
+ * heading is no words of the article's, so theirs goes unlabelled.
+ */
 function articleSections(html: string): SearchSection[] {
   const sections: SearchSection[] = []
   const heading = /<h([2-4])\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g
@@ -53,7 +59,8 @@ function articleSections(html: string): SearchSection[] {
   for (const match of html.matchAll(heading)) {
     close(match.index)
     const id = textOf(match[2])
-    current = { label: textOf(match[3]), hash: id, start: id }
+    const label = id === "footnote-label" ? undefined : textOf(match[3])
+    current = { label, hash: id, start: id }
     from = match.index + match[0].length
   }
   close(html.length)

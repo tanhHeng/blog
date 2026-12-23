@@ -210,9 +210,9 @@ const ARRIVAL_FRAMES = 120
 
 /**
  * Scrolls to the first match of `arrival.terms` inside its scope (after the `start` element when given) and
- * highlights every match there until the next press or key. Waits up to `ARRIVAL_FRAMES` frames for the
- * scope to show, as a novel part opens its sheet after the page loads; a scope in a hidden tab panel has its
- * tab clicked once.
+ * highlights every match there until the next press or key. Code blocks are passed over, as the index leaves
+ * them out. Waits up to `ARRIVAL_FRAMES` frames for the scope to show, as a novel part opens its sheet after
+ * the page loads; a scope in a hidden tab panel has its tab clicked once.
  */
 function arrive(scope: PageScope, arrival: Arrival) {
   let frames = 0
@@ -241,6 +241,7 @@ function mark(scope: PageScope, root: HTMLElement, arrival: Arrival) {
   let first: Range | undefined
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest("pre")) continue
     const text = node.textContent?.toLowerCase() ?? ""
     if (text.length !== (node.textContent?.length ?? 0)) continue
     const after =
