@@ -339,8 +339,11 @@ export interface ResultListOptions {
   brief?: boolean
   /** Whether a document may match only some of the terms. */
   any?: () => boolean
-  /** Runs when another result becomes the active one, and after every render. */
-  onActive?: () => void
+  /**
+   * Runs when another result becomes the active one, and after every render. `landing` is the `scrollTop` the
+   * list comes to rest at when keys picked the result: the list may still be gliding there.
+   */
+  onActive?: (landing?: number) => void
   /** Runs before a result opens. */
   onOpen?: () => void
 }
@@ -378,8 +381,23 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
   let version = 0
   const prefix = `${list.id || "search"}-hit`
 
-  // Pointing at a result half out of view must not scroll it away from under the pointer; only keys reveal.
-  const setActive = (next: number, reveal: boolean) => {
+  const stillness = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+  // Brings a result into view, gliding there or at once, and returns where the list comes to rest.
+  const reveal = (item: HTMLElement, glides: boolean) => {
+    const from = list.scrollTop
+    item.scrollIntoView({ block: "nearest" })
+    const landing = list.scrollTop
+    if (glides && landing !== from && !stillness.matches) {
+      list.scrollTop = from
+      list.scrollTo({ top: landing, behavior: "smooth" })
+    }
+    return landing
+  }
+
+  // Pointing at a result half out of view must not scroll it away from under the pointer; only keys reveal. A
+  // held key goes at once, as its glides would never catch up.
+  const setActive = (next: number, by?: "key" | "held key") => {
     const items = list.querySelectorAll<HTMLElement>(".search-hit")
     active = items.length === 0 ? -1 : (next + items.length) % items.length
     items.forEach((item, at) => {
@@ -387,11 +405,12 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
       item.setAttribute("aria-selected", String(at === active))
     })
     const current = items[active]
+    let landing: number | undefined
     if (current) {
       input.setAttribute("aria-activedescendant", current.id)
-      if (reveal) current.scrollIntoView({ block: "nearest" })
+      if (by) landing = reveal(current, by === "key")
     } else input.removeAttribute("aria-activedescendant")
-    options.onActive?.()
+    options.onActive?.(landing)
   }
 
   const itemOf = (hit: SearchHit, at: number) => {
@@ -454,7 +473,7 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
     list.replaceChildren(fragment)
     list.scrollTop = 0
     shown = new Set(hits.map(keyOf))
-    setActive(0, false)
+    setActive(0)
   }
 
   const setStatus = (text: string) => {
@@ -514,7 +533,7 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
-      setActive(active + (event.key === "ArrowDown" ? 1 : -1), true)
+      setActive(active + (event.key === "ArrowDown" ? 1 : -1), event.repeat ? "held key" : "key")
     } else if (event.key === "Enter" && active >= 0) {
       event.preventDefault()
       open(active)
@@ -523,7 +542,7 @@ export function bindResultList(scope: PageScope, options: ResultListOptions): Re
   scope.listen(list, "pointermove", (event) => {
     const item =
       event.target instanceof Element ? event.target.closest<HTMLElement>(".search-hit") : null
-    if (item && Number(item.dataset.index) !== active) setActive(Number(item.dataset.index), false)
+    if (item && Number(item.dataset.index) !== active) setActive(Number(item.dataset.index))
   })
   scope.listen(list, "click", (event) => {
     const item =

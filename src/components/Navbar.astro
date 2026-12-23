@@ -169,6 +169,9 @@ const navLinks = [
     // ring's centre.
     let arranging = false;
     let picked = false;
+    // Where the list comes to rest while it glides to a result picked by keys: the bead heads for the result's
+    // place there, instead of chasing it on the way.
+    let landing: number | undefined;
     const arrange = () => {
       if (arranging) return;
       arranging = true;
@@ -177,6 +180,7 @@ const navLinks = [
       let thumb: [from: number, length: number] | undefined;
       let moreShare = 0;
       let below = 0;
+      const keyed = landing !== undefined;
       scope.frame(() => {
         const radius = ring.offsetWidth / 2;
         const centreX = orbit.offsetLeft + ring.offsetLeft + radius;
@@ -187,6 +191,9 @@ const navLinks = [
         bends.push([keys, foot], [empty, foot]);
 
         const scrolled = list.scrollTop;
+        // Within a pixel it has landed: the list may stop a fraction off.
+        if (landing !== undefined && Math.abs(landing - scrolled) < 1) landing = undefined;
+        const aim = landing ?? scrolled;
         const view = list.clientHeight;
         const whole = list.scrollHeight;
         const moreHeight = more.offsetHeight;
@@ -213,7 +220,10 @@ const navLinks = [
           const y = list.offsetTop + inList - centreY;
           bends.push([line, centreX + rimAt(y) - beadX]);
           if (hit && inList > viewEnd) below += 1;
-          if (line.classList.contains('is-active') && inList > 0 && inList < viewEnd) turn = Math.asin(y / radius);
+          if (line.classList.contains('is-active')) {
+            const rest = inList + scrolled - aim;
+            if (keyed || (rest > 0 && rest < viewEnd)) turn = Math.asin((list.offsetTop + rest - centreY) / radius);
+          }
         }
       }, 'read');
       scope.frame(() => {
@@ -229,8 +239,8 @@ const navLinks = [
           scroller.style.strokeDasharray = `${thumb[1].toFixed(3)} 360`;
           scroller.style.strokeDashoffset = `${(-thumb[0]).toFixed(3)}`;
         }
-        // A bead that was out of view fades in where it belongs.
-        const swings = picked && !orbit.hasAttribute('data-astray');
+        // Pointed at while out of view, the bead fades in where it belongs; keys swing it from where it was.
+        const swings = picked && (keyed || !orbit.hasAttribute('data-astray'));
         picked = false;
         orbit.toggleAttribute('data-astray', turn === undefined);
         if (turn !== undefined && isOpen()) turnTo(turn, swings);
@@ -263,8 +273,9 @@ const navLinks = [
       grouped: true,
       idle: idleDocs,
       brief: true,
-      onActive: () => {
+      onActive: (restsAt) => {
         picked = true;
+        landing = restsAt;
         arrange();
       },
       onOpen: () => close(),
@@ -310,6 +321,11 @@ const navLinks = [
     const holdPage = (event: WheelEvent) => {
       if (!isOpen()) return;
       event.stopPropagation();
+      // The wheel takes over from a glide.
+      if (landing !== undefined) {
+        landing = undefined;
+        picked = true;
+      }
       const scrolls = event.target instanceof Node && list.contains(event.target) && list.scrollHeight > list.clientHeight;
       if (scrolls || event.ctrlKey) return;
       event.preventDefault();
