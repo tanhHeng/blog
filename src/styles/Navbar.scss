@@ -97,6 +97,8 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     margin: 0;
     padding: 0;
     border: 0;
+    // Rounds the focus outline.
+    border-radius: $circle-size;
     background: none;
     font: inherit;
     cursor: var(--cursor-pointer);
@@ -627,6 +629,16 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
           filter 220ms ease-out 120ms,
           translate 340ms $search-ease;
       }
+    }
+
+    // The pill's own edge marks keyboard focus, which also returns here when Esc closes the search. The outline
+    // is only made transparent, so forced colours still show it.
+    .circles:focus-visible {
+      outline-color: transparent;
+    }
+
+    .search-entry:has(> .circles:focus-visible) .circles-field {
+      box-shadow: inset 0 0 0 1px $primary-blue;
     }
 
     .search-entry:has(> .circles:active) .circles-field {
