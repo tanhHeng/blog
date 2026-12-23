@@ -13,9 +13,9 @@ const navLinks = [
   <div class="navbar-content" id="site-navbar" transition:persist="site-navbar" transition:name="site-navbar" transition:animate="none">
     <div class="brand">
       <a href="/" class="title">TANH.MOE</a>
-      <!-- The search entry: on hover the darkest circle slides onto the first and opens into a search field;
-           pressed, the field runs on over the links, a mist spreads over the page, and the results surface
-           along the arc of a great circle, both around the same centre. -->
+      <!-- The search entry: on hover the darkest circle sweeps over the other two into a button; pressed, the
+           button runs on over the links as the search field, a mist spreads over the page, and the results
+           surface along the arc of a great circle, both around the same centre. -->
       <div class="search-entry" data-search-entry>
         <button class="circles" type="button" data-search-open data-cursor-quiet aria-label="搜索" aria-keyshortcuts="Control+K Meta+K /" aria-expanded="false" aria-controls="navbar-search-sheet" title="搜索 (Ctrl K)">
           <span class="circle circle-ex-light"></span>
@@ -23,7 +23,7 @@ const navLinks = [
           <span class="circle circle-place"></span>
         </button>
         <div class="circles-field" data-cursor-quiet>
-          <span class="circles-field-text" aria-hidden="true">Search<kbd>/</kbd></span>
+          <span class="circles-field-text" aria-hidden="true">Search</span>
           <input
             class="circles-field-input"
             type="search"

@@ -7,7 +7,10 @@ $circle-margin-top: 0.2rem;
 $search-ease: cubic-bezier(0.22, 1, 0.36, 1);
 // The open search: its field's height, and the field's paper (`--search-paper` lets a page match its own).
 $search-field-height: 2.75rem;
-$search-paper: var(--search-paper, rgba(255, 255, 255, 0.96));
+// How far the darkest circle's left end sweeps to cover the other two: from the third place to the first.
+$button-sweep: 4 * $circle-size;
+// The button's bead and label stand this much left of the open field's, which centres them in the pill.
+$button-inset: 0.3rem;
 // The open search's great circle: its radius, and how far right of the field's start its rim reaches.
 $orbit-radius: 52rem;
 $orbit-reach: 13rem;
@@ -71,17 +74,16 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
 
   // The brand circles are the search entry. The darkest circle is the field itself, resting in the third
   // place (`.circle-place` only holds the row's width), so nothing is swapped mid-motion.
-  // Previewed (hover, keyboard focus, or while the search palette is open; desktop only), in overlapping
-  // phases on one ease: the other two circles blur away while the darkest slides left onto the first;
-  // before it arrives it begins widening rightward, its colour turning gradually from the circle's blue to
-  // paper; the caret and "Search" fade in from a blur as it settles. Opened (`data-search="open"` on
-  // `.navbar-content`, set by the navbar's script): the field, a pill throughout, runs on over the links,
-  // which blur away; a small circle stays as its prompt, the page blurs (`.search-mist`), and a tide of light
-  // blue mist (`.search-tide`) spreads over it from the left edge, around the centre of a great circle, two
-  // rings running with its edge. The circle's arc then draws down from the field, and the results surface
-  // along it one after another; the circle turns to bring its bead to the active one. Closing (`"closing"`)
-  // clears the results and draws the mist back before the field follows. Each state carries its own
-  // `transition` timings for the way into it.
+  // Previewed (hover or keyboard focus; desktop only) it becomes a button: its right end stays while its left
+  // sweeps over the other two circles, which fade as its blue clears to a bare hairline pill; the bead and
+  // "Search" stand still on the page and are uncovered by the sweep. A press sinks it a little. Opened
+  // (`data-search="open"` on `.navbar-content`, set by the navbar's script): the pill runs on over the links,
+  // which blur away; the bead stays as the field's prompt and the placeholder takes the label's place; the
+  // page blurs (`.search-mist`), and a tide of light blue mist (`.search-tide`) spreads over it from the left
+  // edge, around the centre of a great circle, two rings running with its edge. The circle's arc then draws
+  // down from the field, and the results surface along it one after another; the circle turns to bring its
+  // bead to the active one. Closing (`"closing"`) clears the results and draws the mist back before the field
+  // follows. Each state carries its own `transition` timings for the way into it.
   .search-entry {
     position: relative;
   }
@@ -97,9 +99,16 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     font: inherit;
     cursor: var(--cursor-pointer);
 
+    // The target is as tall as the button it turns into, with no gaps between the circles.
+    &::before {
+      position: absolute;
+      inset: -0.4rem;
+      content: "";
+    }
+
     &:focus-visible {
       outline: 1px solid $primary-blue;
-      outline-offset: 0.4rem;
+      outline-offset: 0.6rem;
     }
   }
 
@@ -110,9 +119,9 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     flex-shrink: 0;
     margin-top: $circle-margin-top;
     transition:
-      opacity 300ms ease-out 320ms,
-      scale 300ms $search-ease 320ms,
-      filter 300ms ease-out 320ms;
+      opacity 300ms ease-out,
+      scale 300ms $search-ease,
+      filter 300ms ease-out;
 
     &.circle-ex-light {
       background-color: $ex-light-blue;
@@ -140,17 +149,20 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     overflow: hidden;
     border-radius: $search-field-height;
     background-color: $primary-blue;
+    // The edge of the button and of the open field.
     box-shadow: inset 0 0 0 1px rgba($light-blue, 0);
-    translate: 2 * ($circle-size + $circle-size) -50%;
+    translate: $button-sweep -50%;
     pointer-events: none;
     transition:
-      translate 340ms $search-ease 240ms,
-      width 360ms $search-ease 60ms,
-      height 360ms $search-ease 60ms,
-      background-color 380ms ease-in-out 60ms,
-      box-shadow 260ms ease-out;
+      translate 320ms $search-ease 40ms,
+      width 320ms $search-ease 40ms,
+      height 320ms $search-ease 40ms,
+      background-color 260ms ease-in-out 60ms,
+      box-shadow 160ms ease-out,
+      scale 120ms ease-out;
 
-    // The open field's prompt, centred over the results' diamonds.
+    // The button's bead, then the open field's prompt, centred over the results' diamonds. Like the label, it
+    // counters the field's travel.
     &::before {
       position: absolute;
       top: calc(50% - 0.25rem);
@@ -161,44 +173,32 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
       background: $primary-blue;
       content: "";
       scale: 0;
-      transition: scale 180ms ease-out;
+      translate: -$button-sweep - $button-inset;
+      transition:
+        scale 180ms ease-out,
+        translate 320ms $search-ease 40ms;
     }
   }
 
+  // The button's label. It counters the field's travel (`translate`, on the same timing), so it stands still
+  // on the page, and starts where the open field's text does.
   .circles-field-text {
-    display: flex;
-    flex: 1 0 auto;
-    align-items: center;
-    padding: 0 0.4rem 0 0.55rem;
-    color: $light-blue;
-    font-family: "Playfair Display", serif;
-    font-size: 0.72rem;
-    font-style: italic;
+    position: absolute;
+    left: 2.15rem;
+    color: $content-color;
+    font-family: "Playfair Display SC", serif;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     line-height: 1;
     white-space: nowrap;
     opacity: 0;
     filter: blur(3px);
+    translate: -$button-sweep - $button-inset;
     transition:
-      opacity 160ms ease-out,
-      filter 160ms ease-out;
-
-    // The caret of a field waiting for input.
-    &::before {
-      width: 1px;
-      height: 0.85em;
-      margin-right: 0.3rem;
-      background: $primary-blue;
-      content: "";
-    }
-
-    kbd {
-      margin-left: auto;
-      padding-right: 0.2rem;
-      color: $light-blue;
-      font-family: "Playfair Display SC", serif;
-      font-size: 0.66rem;
-      font-style: normal;
-    }
+      opacity 120ms ease-out,
+      filter 120ms ease-out,
+      translate 320ms $search-ease 40ms;
   }
 
   .circles-field-input {
@@ -458,47 +458,52 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     }
   }
 
-  @mixin circles-gathered {
-    .circle {
-      opacity: 0;
-      scale: 0.6;
-      filter: blur(2px);
-      transition-delay: 0s;
-    }
-
-    .circles-field {
-      background-color: $search-paper;
-      box-shadow: inset 0 0 0 1px rgba($light-blue, 0.6);
-      translate: 0 -50%;
-    }
-  }
-
   @media (hover: hover) and (pointer: fine) and (min-width: 901px) {
-    .search-entry:has(> .circles:is(:hover, :focus-visible)),
-    :global(html:has(#site-search[open])) & .search-entry {
-      @include circles-gathered;
+    .search-entry:has(> .circles:is(:hover, :focus-visible)) {
+      // Nothing covers them once the pill has cleared.
+      .circle {
+        opacity: 0;
+        scale: 0.6;
+        filter: blur(2px);
+        transition-duration: 200ms;
+      }
 
       .circles-field {
-        width: 3 * $circle-size + 2 * $circle-size;
+        width: $circle-size + $button-sweep;
+        height: 1.75rem;
+        background-color: transparent;
+        box-shadow: inset 0 0 0 1px rgba($light-blue, 0.6);
+        translate: 0 -50%;
         transition:
-          translate 360ms $search-ease,
-          width 420ms $search-ease 160ms,
-          height 420ms $search-ease 160ms,
-          background-color 460ms ease-in-out 120ms,
-          box-shadow 360ms ease-out 200ms;
+          translate 340ms $search-ease,
+          width 340ms $search-ease,
+          height 340ms $search-ease,
+          background-color 260ms ease-out 40ms,
+          box-shadow 280ms ease-out 140ms,
+          scale 120ms ease-out;
+
+        &::before {
+          scale: 1;
+          translate: -$button-inset;
+          transition:
+            scale 240ms $search-ease 100ms,
+            translate 340ms $search-ease;
+        }
       }
 
       .circles-field-text {
         opacity: 1;
         filter: blur(0);
+        translate: -$button-inset;
         transition:
-          opacity 280ms ease-out 340ms,
-          filter 280ms ease-out 340ms;
-
-        &::before {
-          animation: circles-caret 1.1s steps(1) 700ms infinite;
-        }
+          opacity 220ms ease-out 120ms,
+          filter 220ms ease-out 120ms,
+          translate 340ms $search-ease;
       }
+    }
+
+    .search-entry:has(> .circles:active) .circles-field {
+      scale: 0.95;
     }
 
     // The results first, then the field. Only the delays differ from the way out of the preview, which must
@@ -534,11 +539,19 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     // From the preview the field is already out and only grows on; from the resting circles every phase
     // runs, as in the preview.
     .navbar-content[data-search="open"] .search-entry {
-      @include circles-gathered;
+      // Under the pill until it has turned translucent.
+      .circle {
+        opacity: 0;
+        scale: 0.6;
+        filter: blur(2px);
+        transition-duration: 160ms;
+      }
 
       .circles-field {
         width: var(--search-width, 22rem);
         height: $search-field-height;
+        box-shadow: inset 0 0 0 1px rgba($light-blue, 0.6);
+        translate: 0 -50%;
         pointer-events: auto;
         // Clear enough for the mist to show through, but only once the links under it have faded.
         background-color: color-mix(in srgb, var(--search-paper, #fff) 45%, transparent);
@@ -547,20 +560,26 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
           width 320ms $search-ease,
           height 320ms $search-ease,
           background-color 220ms ease-out 180ms,
-          box-shadow 200ms ease-out;
+          box-shadow 200ms ease-out,
+          scale 160ms ease-out;
 
         &::before {
           scale: 1;
-          transition: scale 210ms $search-ease 110ms;
+          translate: 0;
+          transition:
+            scale 210ms $search-ease 110ms,
+            translate 240ms $search-ease;
         }
       }
 
       .circles-field-text {
         opacity: 0;
         filter: blur(3px);
+        translate: 0;
         transition:
           opacity 120ms ease-out,
-          filter 120ms ease-out;
+          filter 120ms ease-out,
+          translate 240ms $search-ease;
       }
 
       .circles-field-input,
@@ -677,10 +696,6 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     .search-mist,
     .search-tide {
       transition: none !important;
-    }
-
-    .circles-field-text::before {
-      animation: none !important;
     }
   }
 
@@ -803,11 +818,5 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     .circles-field {
       translate: 2 * (0.85rem + 0.65rem) -50%;
     }
-  }
-}
-
-@keyframes circles-caret {
-  50% {
-    opacity: 0;
   }
 }
