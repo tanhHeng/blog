@@ -274,15 +274,21 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
       filter 200ms ease-out,
       visibility 0s linear 200ms;
 
-    // Follows the results' height (`--unfold`, kept by `trackUnfold`) instead of jumping with it.
+    // Centred between the rim and the end of the results' lines, shifted by `--bend` like a line of them. Follows
+    // the results' height (`--unfold`, kept by `trackUnfold`) instead of jumping with it. Only as wide as its
+    // text, since a press on it keeps the search open and one beside it does not.
     > .search-keys {
       position: absolute;
       top: var(--unfold, 0px);
-      left: $orbit-reach + 0.7rem;
-      margin: 0;
+      right: 1.4rem;
+      left: $orbit-reach;
+      width: fit-content;
+      margin: 0 auto;
+      translate: var(--bend, 0px);
       opacity: 0;
       transition:
         top 340ms $search-ease,
+        translate 340ms $search-ease,
         opacity 200ms ease-out;
     }
 
@@ -333,8 +339,11 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
       opacity: 0;
     }
 
+    // On the key hints' centre line.
     :global(.search-empty) {
+      padding-right: 1.4rem;
       padding-left: $orbit-reach;
+      translate: var(--bend, 0px);
     }
   }
 
@@ -604,6 +613,7 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
           opacity: 1;
           transition:
             top 340ms $search-ease,
+            translate 340ms $search-ease,
             opacity 160ms ease-out 260ms;
         }
 

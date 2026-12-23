@@ -94,10 +94,14 @@ const navLinks = [
     const list = entry?.querySelector<HTMLElement>('[data-search-drop-results]');
     const orbit = entry?.querySelector<HTMLElement>('[data-search-orbit]');
     const ring = orbit?.querySelector<HTMLElement>('[data-orbit-ring]');
+    const body = drop?.querySelector<HTMLElement>('.search-drop-body');
+    const empty = drop?.querySelector<HTMLElement>('.search-empty');
+    const keys = drop?.querySelector<HTMLElement>('.search-keys');
     const mist = document.querySelector<HTMLElement>('[data-search-mist]');
     const tide = document.querySelector<HTMLElement>('[data-search-tide]');
     const nav = tide?.parentElement;
     if (!content || !entry || !button || !input || !drop || !list || !orbit || !ring || !mist || !tide || !nav) return;
+    if (!body || !empty || !keys) return;
     const links = content.querySelector<HTMLElement>('.nav-links');
     const yields = content.querySelectorAll<HTMLElement>('[data-search-yields]');
 
@@ -121,7 +125,9 @@ const navLinks = [
     trackUnfold(scope, drop);
 
     // Strings the lines of the list along the ring's rim, each by the point its bead stands at, and turns the
-    // ring until its own bead meets the active one. All in the drop's coordinates, y from the ring's centre.
+    // ring until its own bead meets the active one. The key hints under them, and the note that stands in for an
+    // empty list, shift by where the rim stands at the hints. All in the drop's coordinates, y from the ring's
+    // centre.
     let arranging = false;
     const arrange = () => {
       if (arranging) return;
@@ -132,6 +138,10 @@ const navLinks = [
         const radius = ring.offsetWidth / 2;
         const centreX = orbit.offsetLeft + ring.offsetLeft + radius;
         const centreY = orbit.offsetTop + ring.offsetTop + radius;
+        const rimAt = (y: number) => Math.sqrt(Math.max(radius ** 2 - y ** 2, 0));
+        // Taken at the body's foot, where the hints come to rest: their own `top` may still be moving there.
+        const foot = rimAt(body.offsetHeight + keys.offsetHeight / 2 - centreY) - radius;
+        bends.push([keys, foot], [empty, foot]);
         const first = list.querySelector<HTMLElement>('.search-hit');
         const bead = first?.querySelector<HTMLElement>('.hit-diamond');
         if (!first || !bead) return;
@@ -142,7 +152,7 @@ const navLinks = [
           const hit = line.classList.contains('search-hit');
           const inList = line.offsetTop - scrolled + (hit ? beadY : line.offsetHeight / 2);
           const y = list.offsetTop + inList - centreY;
-          bends.push([line, centreX + Math.sqrt(Math.max(radius ** 2 - y ** 2, 0)) - beadX]);
+          bends.push([line, centreX + rimAt(y) - beadX]);
           if (line.classList.contains('is-active') && inList > 0 && inList < list.clientHeight) turn = Math.asin(y / radius);
         }
       }, 'read');
