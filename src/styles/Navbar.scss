@@ -14,6 +14,8 @@ $button-inset: 0.3rem;
 // The open search's great circle: its radius, and how far right of the field's start its rim reaches.
 $orbit-radius: 52rem;
 $orbit-reach: 13rem;
+// The hint for the results below the list's foot; the scroll thumb's track keeps as far from both its ends.
+$more-height: 2.25rem;
 // The open mist's radius: from the great circle's centre past the page's furthest corner.
 $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
 
@@ -292,8 +294,23 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
         opacity 200ms ease-out;
     }
 
+    // Scrolled by the thumb on the arc instead of a bar. `--more` (0 to 1) is how much of the hint shows at the
+    // foot, where the lines fade out above it.
     :global(.search-results) {
+      --foot: calc(100% - var(--more, 0) * #{$more-height});
+
       position: relative;
+      scroll-padding-bottom: $more-height + 0.5rem;
+      scrollbar-width: none;
+      mask-image: linear-gradient(
+        transparent,
+        #000 0.75rem calc(var(--foot) - 0.75rem),
+        transparent var(--foot)
+      );
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
     }
 
     // Leaves room for the furthest shift.
@@ -351,6 +368,107 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     display: flex;
     flex-direction: column;
     max-height: min(100vh - 11rem, 30rem);
+  }
+
+  // The results' scroll thumb: an arc of the great circle's inner ring, level with the part of the list in view.
+  // The script sets its dashes, in degrees of the circle from its right.
+  .search-scroll {
+    position: absolute;
+    top: -0.75rem;
+    left: -3rem;
+    width: 18rem;
+    height: calc(var(--unfold, 0px) + 0.75rem);
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease-out;
+
+    circle {
+      cx: 3rem + $orbit-reach - $orbit-radius;
+      cy: -$search-field-height * 0.5;
+      r: calc(#{$orbit-radius - 1.4rem} - 1.5px);
+      fill: none;
+      stroke-linecap: round;
+    }
+
+    &[data-scrolls] {
+      opacity: 1;
+
+      .scroll-grip {
+        pointer-events: stroke;
+      }
+    }
+  }
+
+  // Wider than the thumb it moves, to be caught easily.
+  .scroll-grip {
+    stroke: transparent;
+    stroke-width: 1.1rem;
+    cursor: var(--cursor-pointer);
+    touch-action: none;
+
+    &:is(:hover, :active) + .scroll-thumb {
+      stroke: $primary-blue;
+      stroke-width: 4px;
+    }
+  }
+
+  .scroll-thumb {
+    stroke: $light-blue;
+    stroke-width: 2.5px;
+    transition:
+      stroke 200ms ease-out,
+      stroke-width 200ms ease-out;
+  }
+
+  // How many results are left below, set like a group's name with its bead on the rim. A press scrolls on.
+  .search-more {
+    position: absolute;
+    bottom: 0;
+    left: 0.75rem;
+    display: flex;
+    align-items: center;
+    width: calc(100% - #{$orbit-reach + 0.1rem});
+    height: $more-height;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: $light-blue;
+    font-family: $font-family-heading;
+    font-size: 0.72rem;
+    letter-spacing: 0.16em;
+    line-height: 1.6;
+    white-space: nowrap;
+    opacity: var(--more, 0);
+    translate: var(--bend, 0px) calc((1 - var(--more, 0)) * #{$more-height});
+    transition: color 200ms ease-out;
+
+    svg {
+      flex: none;
+      box-sizing: border-box;
+      width: 1.1rem;
+      height: 1.1rem;
+      margin: 0 0.45rem 0 0.15rem;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      background: var(--search-paper, #fff);
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    &::after {
+      flex: 1;
+      height: 1px;
+      margin-left: 0.75rem;
+      background: linear-gradient(90deg, $ex-light-blue, transparent);
+      content: "";
+    }
+
+    &:hover {
+      color: $primary-blue;
+    }
   }
 
   // The part of the great circle beside the results, from the field's foot down; it draws downward.

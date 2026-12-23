@@ -46,6 +46,15 @@ const navLinks = [
             <div class="search-results" id="navbar-search-results" role="listbox" aria-label="搜索结果" data-search-drop-results></div>
             <p class="search-empty" aria-hidden="true"><span>Silence, between the notes.</span>没有找到相关的内容。</p>
           </div>
+          <!-- Pointer aids only: the arrow keys reach every result, and a screen reader has the whole list. -->
+          <svg class="search-scroll" data-search-scroll aria-hidden="true">
+            <circle class="scroll-grip" pathLength="360" data-scroll-grip></circle>
+            <circle class="scroll-thumb" pathLength="360"></circle>
+          </svg>
+          <button class="search-more" type="button" tabindex="-1" aria-hidden="true" data-search-more>
+            <svg viewBox="0 0 16 16"><path d="M5 6.75 8 9.75 11 6.75"></path></svg>
+            <span data-more-label></span>
+          </button>
           <p class="search-keys" aria-hidden="true">
             <span><kbd>↑</kbd><kbd>↓</kbd>选择</span>
             <span><kbd>↵</kbd>打开</span>
@@ -99,11 +108,15 @@ const navLinks = [
     const body = drop?.querySelector<HTMLElement>('.search-drop-body');
     const empty = drop?.querySelector<HTMLElement>('.search-empty');
     const keys = drop?.querySelector<HTMLElement>('.search-keys');
+    const scroller = drop?.querySelector<SVGElement>('[data-search-scroll]');
+    const grip = scroller?.querySelector<SVGElement>('[data-scroll-grip]');
+    const more = drop?.querySelector<HTMLElement>('[data-search-more]');
+    const moreLabel = more?.querySelector<HTMLElement>('[data-more-label]');
     const mist = document.querySelector<HTMLElement>('[data-search-mist]');
     const tide = document.querySelector<HTMLElement>('[data-search-tide]');
     const nav = tide?.parentElement;
     if (!content || !entry || !button || !input || !drop || !list || !orbit || !ring || !mist || !tide || !nav) return;
-    if (!body || !empty || !keys) return;
+    if (!body || !empty || !keys || !scroller || !grip || !more || !moreLabel) return;
     const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
     const links = content.querySelector<HTMLElement>('.nav-links');
     const yields = content.querySelectorAll<HTMLElement>('[data-search-yields]');
@@ -151,8 +164,9 @@ const navLinks = [
 
     // Strings the lines of the list along the ring's rim, each by the point its bead stands at, and turns the
     // ring until its own bead meets the active one. The key hints under them, and the note that stands in for an
-    // empty list, shift by where the rim stands at the hints. All in the drop's coordinates, y from the ring's
-    // centre.
+    // empty list, shift by where the rim stands at the hints. A list that scrolls also gets its thumb, an arc of
+    // the inner ring, and the count of the results below its foot. All in the drop's coordinates, y from the
+    // ring's centre.
     let arranging = false;
     let picked = false;
     const arrange = () => {
@@ -160,6 +174,9 @@ const navLinks = [
       arranging = true;
       const bends: [line: HTMLElement, bend: number][] = [];
       let turn: number | undefined;
+      let thumb: [from: number, length: number] | undefined;
+      let moreShare = 0;
+      let below = 0;
       scope.frame(() => {
         const radius = ring.offsetWidth / 2;
         const centreX = orbit.offsetLeft + ring.offsetLeft + radius;
@@ -168,23 +185,50 @@ const navLinks = [
         // Taken at the body's foot, where the hints come to rest: their own `top` may still be moving there.
         const foot = rimAt(body.offsetHeight + keys.offsetHeight / 2 - centreY) - radius;
         bends.push([keys, foot], [empty, foot]);
+
+        const scrolled = list.scrollTop;
+        const view = list.clientHeight;
+        const whole = list.scrollHeight;
+        const moreHeight = more.offsetHeight;
+        if (whole - view > 1) {
+          const track = view - 2 * moreHeight;
+          const angleAt = (share: number) =>
+            (Math.asin((list.offsetTop + moreHeight + track * share - centreY) / radius) * 180) / Math.PI;
+          const from = angleAt(scrolled / whole);
+          thumb = [from, angleAt((scrolled + view) / whole) - from];
+          moreShare = Math.min(Math.max(whole - view - scrolled, 0) / moreHeight, 1);
+        }
+        // The lines fade out above the hint, which sinks away as the end of the list comes up.
+        const viewEnd = view - moreShare * moreHeight;
         const first = list.querySelector<HTMLElement>('.search-hit');
         const bead = first?.querySelector<HTMLElement>('.hit-diamond');
         if (!first || !bead) return;
         const beadX = list.offsetLeft + first.offsetLeft + bead.offsetLeft + bead.offsetWidth / 2;
         const beadY = bead.offsetTop + bead.offsetHeight / 2;
-        const scrolled = list.scrollTop;
+        const moreY = list.offsetTop + viewEnd + moreHeight / 2 - centreY;
+        bends.push([more, centreX + rimAt(moreY) - beadX]);
         for (const line of list.querySelectorAll<HTMLElement>('.search-group-name, .search-hit')) {
           const hit = line.classList.contains('search-hit');
           const inList = line.offsetTop - scrolled + (hit ? beadY : line.offsetHeight / 2);
           const y = list.offsetTop + inList - centreY;
           bends.push([line, centreX + rimAt(y) - beadX]);
-          if (line.classList.contains('is-active') && inList > 0 && inList < list.clientHeight) turn = Math.asin(y / radius);
+          if (hit && inList > viewEnd) below += 1;
+          if (line.classList.contains('is-active') && inList > 0 && inList < viewEnd) turn = Math.asin(y / radius);
         }
       }, 'read');
       scope.frame(() => {
         arranging = false;
         for (const [line, bend] of bends) line.style.setProperty('--bend', `${bend.toFixed(1)}px`);
+        drop.style.setProperty('--more', moreShare.toFixed(3));
+        more.inert = moreShare === 0;
+        // None left when only the last result's excerpt is still to come.
+        const label = below > 0 ? `${below} more` : 'more';
+        if (moreShare > 0 && moreLabel.textContent !== label) moreLabel.textContent = label;
+        scroller.toggleAttribute('data-scrolls', thumb !== undefined);
+        if (thumb) {
+          scroller.style.strokeDasharray = `${thumb[1].toFixed(3)} 360`;
+          scroller.style.strokeDashoffset = `${(-thumb[0]).toFixed(3)}`;
+        }
         // A bead that was out of view fades in where it belongs.
         const swings = picked && !orbit.hasAttribute('data-astray');
         picked = false;
@@ -193,6 +237,23 @@ const navLinks = [
       }, 'write');
     };
     scope.listen(list, 'scroll', arrange, { passive: true });
+
+    scope.listen(grip, 'pointerdown', (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      grip.setPointerCapture(event.pointerId);
+      const startY = event.clientY;
+      const startTop = list.scrollTop;
+      const pace = list.scrollHeight / (list.clientHeight - 2 * more.offsetHeight);
+      const drag = ({ clientY }: PointerEvent) => (list.scrollTop = startTop + (clientY - startY) * pace);
+      grip.addEventListener('pointermove', drag);
+      grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', drag), { once: true });
+    });
+    scope.listen(more, 'click', () =>
+      list.scrollBy({
+        top: list.clientHeight - 2 * more.offsetHeight,
+        behavior: stillness.matches ? 'auto' : 'smooth',
+      }),
+    );
 
     const results = bindResultList(scope, {
       input,
@@ -250,21 +311,27 @@ const navLinks = [
       if (!isOpen()) return;
       event.stopPropagation();
       const scrolls = event.target instanceof Node && list.contains(event.target) && list.scrollHeight > list.clientHeight;
-      if (!scrolls && !event.ctrlKey) event.preventDefault();
+      if (scrolls || event.ctrlKey) return;
+      event.preventDefault();
+      // The thumb and the hint lie over the list, not in it.
+      if (event.target instanceof Element && event.target.closest('.search-scroll, .search-more')) {
+        list.scrollTop += event.deltaY;
+      }
     };
     for (const surface of [entry, mist]) scope.listen(surface, 'wheel', holdPage, { passive: false });
     for (const type of ['touchstart', 'touchmove', 'touchend'] as const) {
       scope.listen(drop, type, (event: Event) => event.stopPropagation(), { passive: true });
     }
-    // A press on the results' scrollbar or a heading keeps the focus, whose loss would close the search.
+    // A press on the results' thumb or a heading keeps the focus, whose loss would close the search.
     scope.listen(drop, 'mousedown', (event: MouseEvent) => event.preventDefault());
     // The drop's box is wider than what it shows (the arc leaves its left side blank), so a press counts as
-    // inside only on something visible, or on the list's scrollbar, whose target is the list itself.
-    const holdsPress = ({ target, offsetX }: PointerEvent) =>
+    // inside only on something visible.
+    const holdsPress = ({ target }: PointerEvent) =>
       target instanceof Element &&
       entry.contains(target) &&
-      (target.closest('.circles, .circles-field, .search-hit, .search-group-name, .search-empty, .search-keys') !== null ||
-        (target === list && offsetX >= list.clientWidth));
+      target.closest(
+        '.circles, .circles-field, .search-hit, .search-group-name, .search-empty, .search-keys, .search-scroll, .search-more',
+      ) !== null;
     scope.listen(document, 'pointerdown', (event: PointerEvent) => {
       if (isOpen() && !holdsPress(event)) close();
     });
