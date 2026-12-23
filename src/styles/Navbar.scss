@@ -379,7 +379,6 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     border: 1px solid rgba($light-blue, 0.6);
     border-radius: 50%;
     rotate: var(--turn, 0rad);
-    transition: rotate 460ms $search-ease;
 
     // A fainter ring inside it.
     &::before {
@@ -703,7 +702,6 @@ $mist-reach: hypot(100vw - var(--orbit-x), 100vh);
     .search-drop,
     .search-drop > .search-keys,
     .search-orbit,
-    .orbit-ring,
     .search-mist,
     .search-tide {
       transition: none !important;

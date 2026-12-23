@@ -84,6 +84,8 @@ const navLinks = [
   // delays, which must not hold back results that come in later.
   const OPENING = 500;
   const CLOSING = 700;
+  // How long the ring takes to bring its bead to another result.
+  const SWING = 460;
 
   onPageLoad((scope) => {
     const content = document.getElementById('site-navbar');
@@ -102,11 +104,34 @@ const navLinks = [
     const nav = tide?.parentElement;
     if (!content || !entry || !button || !input || !drop || !list || !orbit || !ring || !mist || !tide || !nav) return;
     if (!body || !empty || !keys) return;
+    const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
     const links = content.querySelector<HTMLElement>('.nav-links');
     const yields = content.querySelectorAll<HTMLElement>('[data-search-yields]');
 
     const isOpen = () => content.dataset.search === 'open';
     let phaseTimer = 0;
+
+    // `--turn` is always where the bead belongs, so it stays on its result while the list scrolls. A change of
+    // result is swung through by an animation of what is left between the two, on top of `--turn`.
+    let turned = 0;
+    let lag = 0;
+    let swing: Animation | undefined;
+    const turnTo = (turn: number, swings: boolean) => {
+      if (swings) {
+        const left = lag * (1 - (swing?.effect?.getComputedTiming().progress ?? 1));
+        lag = stillness.matches ? 0 : turned + left - turn;
+        swing?.cancel();
+        swing =
+          Math.abs(lag) < 1e-4
+            ? undefined
+            : ring.animate(
+                { transform: [`rotate(${lag}rad)`, 'rotate(0rad)'] },
+                { duration: SWING, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+              );
+      }
+      turned = turn;
+      orbit.style.setProperty('--turn', `${turn.toFixed(4)}rad`);
+    };
 
     const close = (refocus = false) => {
       if (!isOpen()) return;
@@ -119,7 +144,7 @@ const navLinks = [
       input.tabIndex = -1;
       if (refocus) button.focus({ preventScroll: true });
       else if (entry.contains(document.activeElement)) input.blur();
-      orbit.style.setProperty('--turn', '0rad');
+      turnTo(0, true);
     };
 
     trackUnfold(scope, drop);
@@ -129,6 +154,7 @@ const navLinks = [
     // empty list, shift by where the rim stands at the hints. All in the drop's coordinates, y from the ring's
     // centre.
     let arranging = false;
+    let picked = false;
     const arrange = () => {
       if (arranging) return;
       arranging = true;
@@ -159,8 +185,11 @@ const navLinks = [
       scope.frame(() => {
         arranging = false;
         for (const [line, bend] of bends) line.style.setProperty('--bend', `${bend.toFixed(1)}px`);
+        // A bead that was out of view fades in where it belongs.
+        const swings = picked && !orbit.hasAttribute('data-astray');
+        picked = false;
         orbit.toggleAttribute('data-astray', turn === undefined);
-        if (turn !== undefined && isOpen()) orbit.style.setProperty('--turn', `${turn.toFixed(4)}rad`);
+        if (turn !== undefined && isOpen()) turnTo(turn, swings);
       }, 'write');
     };
     scope.listen(list, 'scroll', arrange, { passive: true });
@@ -173,7 +202,10 @@ const navLinks = [
       grouped: true,
       idle: idleDocs,
       brief: true,
-      onActive: arrange,
+      onActive: () => {
+        picked = true;
+        arrange();
+      },
       onOpen: () => close(),
     });
 
