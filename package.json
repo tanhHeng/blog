@@ -12,6 +12,7 @@
     "@astrojs/markdown-satteri": "^0.4.10",
     "@astrojs/react": "^7.1.2",
     "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "animate.css": "^4.1.1",

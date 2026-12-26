@@ -5,6 +5,7 @@ import TextDecorations from '../components/TextDecorations.astro';
 import { articles } from '../lib/articles';
 import { recentGithubActivity } from '../lib/github';
 import { friendLinks } from '../lib/friends';
+import { author, pageUrl, siteDescription, siteName } from '../lib/site';
 import '../styles/global.scss';
 
 const chapters = ['Prologue', 'About', 'Recent', 'Coda'];
@@ -49,9 +50,16 @@ const codaKeys = pianoKeys.map((black, index) => {
 	if (!black) whiteCount += 1;
 	return { black, index, whiteBefore: whiteCount, friend: friendLinks[index % friendLinks.length] };
 });
+const structuredData = {
+	'@type': 'WebSite',
+	name: siteName,
+	url: pageUrl('/'),
+	description: siteDescription,
+	author,
+};
 ---
 
-<BaseLayout title="TANH.MOE | Personal Blog" showFootnote={false}>
+<BaseLayout title="TANH.MOE | Personal Blog" description={siteDescription} structuredData={structuredData} showFootnote={false}>
 	<TextDecorations showLeft={false} />
 	<nav class="chapter-rail" aria-label="Homepage chapters">
 		<p class="chapter-cue"><span aria-hidden="true"></span>Scroll to explore</p>

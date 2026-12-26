@@ -9,7 +9,7 @@ interface ArticleFrontmatter {
   description?: string
   readingTime?: string
   wordCount?: number | string
-  /** Keeps the article out of the feed; the site still lists it. */
+  /** Keeps the article out of the feed, the sitemap, and search engines; the site still lists it. */
   noindex?: boolean
 }
 

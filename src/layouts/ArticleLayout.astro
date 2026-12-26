@@ -2,7 +2,7 @@
 import BaseLayout from './BaseLayout.astro';
 import ArticleContents from '../components/ArticleContents.astro';
 import RotatingCircles from '../components/RotatingCircles.astro';
-import { dayOf } from '../lib/site';
+import { author, dayOf, pageUrl } from '../lib/site';
 
 const { frontmatter = {}, headings: allHeadings = [], url } = Astro.props;
 const title = frontmatter.title ?? 'Untitled article';
@@ -24,6 +24,17 @@ const pagerLinks = [
   newer ? { label: 'Newer', title: newer.title, url: newer.url } : archiveLink,
   older ? { label: 'Older', title: older.title, url: older.url } : archiveLink,
 ].filter((link, index, links) => links.indexOf(link) === index);
+const structuredData = {
+  '@type': 'BlogPosting',
+  headline: title,
+  description: frontmatter.description,
+  datePublished: date,
+  keywords: tags,
+  inLanguage: 'zh-CN',
+  license: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+  mainEntityOfPage: pageUrl(Astro.url.pathname),
+  author,
+};
 ---
 
 <BaseLayout
@@ -31,6 +42,9 @@ const pagerLinks = [
   lang="zh-CN"
   title={`${title} | TANH.MOE`}
   description={frontmatter.description}
+  ogType="article"
+  noindex={frontmatter.noindex}
+  structuredData={structuredData}
 >
 
     <p class="left-decoration">scroll to<br />read more</p>

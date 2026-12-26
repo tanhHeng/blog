@@ -13,7 +13,7 @@ import '../styles/search.scss';
 import 'animate.css';
 import { routePath, routeTransitions } from '../lib/pageTransitions';
 import { friendLinks } from '../lib/friends';
-import { siteName } from '../lib/site';
+import { pageUrl, siteName } from '../lib/site';
 
 interface Props {
   activePage?: string;
@@ -21,6 +21,12 @@ interface Props {
   description?: string;
   lang?: string;
   showFootnote?: boolean;
+  /** Open Graph type. */
+  ogType?: 'website' | 'article' | 'book';
+  /** Keeps the page out of search engines. */
+  noindex?: boolean;
+  /** A schema.org object, without its `@context`. */
+  structuredData?: Record<string, unknown>;
 }
 
 const {
@@ -29,12 +35,17 @@ const {
   description,
   lang = 'en',
   showFootnote = true,
+  ogType = 'website',
+  noindex = false,
+  structuredData,
 } = Astro.props;
 // Dynamic like in `ArticleLayout`: article modules import this layout, and `lib/articles` imports them.
 const { articles } = await import('../lib/articles');
 const routes = routeTransitions(articles);
-// `<` is escaped so a title can never close the JSON script early.
-const transitionRoutes = JSON.stringify(routes).replaceAll('<', '\\u003c');
+// `<` is escaped so a title can never close a JSON script early.
+const jsonOf = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c');
+const transitionRoutes = jsonOf(routes);
+const canonical = pageUrl(Astro.url.pathname);
 const entryVariant = routes[routePath(Astro.url.pathname)]?.variant ?? 'plain';
 ---
 
@@ -51,7 +62,15 @@ const entryVariant = routes[routePath(Astro.url.pathname)]?.variant ?? 'plain';
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;700&family=Playfair+Display+SC:wght@400;700&family=Playfair+Display:wght@400;700&family=Italianno&display=swap" />
     {title && <title>{title}</title>}
     {description && <meta name="description" content={description} />}
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:url" content={canonical} />
+    {title && <meta property="og:title" content={title} />}
+    {description && <meta property="og:description" content={description} />}
+    <meta name="twitter:card" content="summary" />
+    {structuredData && <script type="application/ld+json" is:inline set:html={jsonOf({ '@context': 'https://schema.org', ...structuredData })}></script>}
     <ClientRouter />
   </head>
   <body>

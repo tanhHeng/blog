@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { chapters, codex, prologue, tagline, title, volumes, world, type Chapter } from '../lib/novel';
+import { author, pageUrl } from '../lib/site';
 
 type PanelId = 'prologue' | 'chapters' | 'codex' | 'world';
 
@@ -89,9 +90,19 @@ const contentsEntries: { id: string; label: string; chapters?: Chapter[] }[] = [
   { id: 'codex', label: codex.title },
   { id: 'world', label: world.label },
 ];
+
+const structuredData = {
+  '@type': 'Book',
+  name: title,
+  url: pageUrl('/novel'),
+  description: tagline,
+  inLanguage: 'zh-CN',
+  datePublished: chapters[0].date,
+  author,
+};
 ---
 
-<BaseLayout activePage="Novel" lang="zh-CN" title={`${title} | TANH.MOE`} description={tagline} showFootnote={false}>
+<BaseLayout activePage="Novel" lang="zh-CN" title={`${title} | TANH.MOE`} description={tagline} ogType="book" structuredData={structuredData} showFootnote={false}>
   <!-- `data-hash-routes`: the page handles its own fragments, so the site search pushes them with a `popstate`. -->
   <div class="novel" data-novel data-hash-routes>
     <div class="stage" aria-hidden="true">
