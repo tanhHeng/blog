@@ -8,6 +8,7 @@ tags:
 wordCount: 1800
 readingTime: 6 min
 description: 一篇介绍本博客设计与实现的测试文章，尽可能覆盖各种 Markdown 排版元素。
+noindex: true
 layout: ../../layouts/ArticleLayout.astro
 ---
 

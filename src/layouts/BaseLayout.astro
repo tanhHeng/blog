@@ -13,6 +13,7 @@ import '../styles/search.scss';
 import 'animate.css';
 import { routePath, routeTransitions } from '../lib/pageTransitions';
 import { friendLinks } from '../lib/friends';
+import { siteName } from '../lib/site';
 
 interface Props {
   activePage?: string;
@@ -50,6 +51,7 @@ const entryVariant = routes[routePath(Astro.url.pathname)]?.variant ?? 'plain';
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;700&family=Playfair+Display+SC:wght@400;700&family=Playfair+Display:wght@400;700&family=Italianno&display=swap" />
     {title && <title>{title}</title>}
     {description && <meta name="description" content={description} />}
+    <link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />
     <ClientRouter />
   </head>
   <body>
@@ -77,6 +79,7 @@ const entryVariant = routes[routePath(Astro.url.pathname)]?.variant ?? 'plain';
       <nav class="footnote-links" aria-label="Footer links">
         <a class="link-underline" href="mailto:contact@tanh.moe">Contact</a>
         <a class="link-underline" href="https://github.com/tanhHeng/blog" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="link-underline" href="/rss.xml" target="_blank">RSS</a>
         <a class="link-underline footnote-friend" href={friendLinks[0].url} target="_blank" rel="noreferrer" data-friend-rotator data-friends={JSON.stringify(friendLinks)}><span class="footnote-friend-name">{friendLinks[0].name}</span></a>
       </nav>
       <p class="footnote-copyright">Articles: <a class="link-underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0</a> <span>/</span> Code: <a class="link-underline" href="https://gnu.net.cn/licenses/gpl-3.0.html" target="_blank" rel="noreferrer">GPL-3.0</a></p>

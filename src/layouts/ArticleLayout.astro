@@ -2,12 +2,11 @@
 import BaseLayout from './BaseLayout.astro';
 import ArticleContents from '../components/ArticleContents.astro';
 import RotatingCircles from '../components/RotatingCircles.astro';
+import { dayOf } from '../lib/site';
 
 const { frontmatter = {}, headings: allHeadings = [], url } = Astro.props;
 const title = frontmatter.title ?? 'Untitled article';
-const date = frontmatter.date instanceof Date
-  ? frontmatter.date.toISOString().slice(0, 10)
-  : String(frontmatter.date ?? '').slice(0, 10);
+const date = dayOf(frontmatter.date);
 const year = date.slice(0, 4);
 const tags = frontmatter.tags ?? [];
 const readingTime = frontmatter.readingTime ?? '3 min';

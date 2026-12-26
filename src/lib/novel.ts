@@ -1,13 +1,15 @@
 import type { MarkdownInstance } from "astro"
 
+import { dayOf } from "./site"
+
 /**
  * The novel lives in `src/novel/` as one Markdown file per part, each with a frontmatter header:
  * `index.md` (book `title`, `tagline`), `prologue.md` (`title`), `volume-NN/index.md` (volume `title`),
- * `volume-NN/chapter-NN.md` (`title`, `chapter` number; `##` headings are its sections), `codex/index.md`
- * (`title`; body is the note), `codex/world.md` (`title`, `label`), and `codex/characters/NN-name.md`
- * (`name`, `affinity`; body is an optional `*epithet*` paragraph, then `label：value` fields and free
- * remarks). Folder names order the volumes and file names the characters; the `chapter` number orders
- * chapters.
+ * `volume-NN/chapter-NN.md` (`title`, `chapter` number, `date` first published; `##` headings are its
+ * sections), `codex/index.md` (`title`; body is the note), `codex/world.md` (`title`, `label`), and
+ * `codex/characters/NN-name.md` (`name`, `affinity`; body is an optional `*epithet*` paragraph, then
+ * `label：value` fields and free remarks). Folder names order the volumes and file names the characters;
+ * the `chapter` number orders chapters.
  */
 type Part = MarkdownInstance<Record<string, unknown>>
 
@@ -36,6 +38,8 @@ export interface Chapter {
   numeral: string
   number: string
   name: string
+  /** The day it was first published, `YYYY-MM-DD`. */
+  date: string
   html: string
   sections: ChapterSection[]
   /** The chapter's first sentence, shown in the contents overview. */
@@ -176,6 +180,14 @@ export const prologue = {
   length: lengthOf(prologueHtml),
 }
 
+const publishedOn = (file: Part) => {
+  const date = dayOf(file.frontmatter.date)
+  return ensure(
+    Number.isFinite(Date.parse(date)) ? date : undefined,
+    `a valid \`date\` in the header of ${file.file}`,
+  )
+}
+
 export const chapters: Chapter[] = await Promise.all(
   Object.entries(parts)
     .flatMap(([path, file]) => {
@@ -195,6 +207,7 @@ export const chapters: Chapter[] = await Promise.all(
         numeral,
         number: `Chapter ${numeral}`,
         name: field(file, "title"),
+        date: publishedOn(file),
         html: body.html,
         sections: body.children.map((section) => ({ title: section.title, html: section.html })),
         excerpt: firstSentence(html),

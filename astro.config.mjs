@@ -1,12 +1,14 @@
-import cloudflare from "@astrojs/cloudflare";
-import { satteri } from "@astrojs/markdown-satteri";
-import react from "@astrojs/react";
-import { defineConfig, envField } from "astro/config";
+import cloudflare from "@astrojs/cloudflare"
+import { satteri } from "@astrojs/markdown-satteri"
+import react from "@astrojs/react"
+import { defineConfig, envField } from "astro/config"
 
-import { figureCaptions } from "./src/lib/figureCaptions.ts";
+import { figureCaptions } from "./src/lib/figureCaptions.ts"
 
 // https://astro.build/config
 export default defineConfig({
+  // The feed's links are built from this address.
+  site: "https://tanh.moe",
   integrations: [react()],
   env: {
     schema: {
@@ -23,4 +25,4 @@ export default defineConfig({
   adapter: cloudflare({
     imageService: "passthrough",
   }),
-});
+})

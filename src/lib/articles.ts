@@ -1,5 +1,7 @@
 import type { MarkdownInstance } from "astro"
 
+import { dayOf } from "./site"
+
 interface ArticleFrontmatter {
   title: string
   date: string | Date
@@ -7,6 +9,8 @@ interface ArticleFrontmatter {
   description?: string
   readingTime?: string
   wordCount?: number | string
+  /** Keeps the article out of the feed; the site still lists it. */
+  noindex?: boolean
 }
 
 const modules = import.meta.glob<MarkdownInstance<ArticleFrontmatter>>("../pages/articles/*.md", {
@@ -34,10 +38,7 @@ function estimateReadingMinutes(article: MarkdownInstance<ArticleFrontmatter>) {
 export const articles = Object.values(modules)
   .map((article) => {
     const { frontmatter } = article
-    const date =
-      frontmatter.date instanceof Date
-        ? frontmatter.date.toISOString().slice(0, 10)
-        : String(frontmatter.date ?? "").slice(0, 10)
+    const date = dayOf(frontmatter.date)
     const timestamp = Date.parse(date)
     if (!Number.isFinite(timestamp)) {
       throw new Error(`Article ${article.file} requires a valid date.`)
@@ -62,6 +63,7 @@ export const articles = Object.values(modules)
       description: frontmatter.description?.trim(),
       readingTime: frontmatter.readingTime?.trim(),
       estimatedMinutes: estimateReadingMinutes(article),
+      noindex: frontmatter.noindex === true,
     }
   })
   .sort(
