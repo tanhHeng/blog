@@ -9,28 +9,28 @@
     "deploy:preview": "cf previews deploy --mode production"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "^0.4.10",
-    "@astrojs/react": "^7.1.2",
+    "@astrojs/markdown-satteri": "^0.5.1",
+    "@astrojs/react": "^7.1.11",
     "@astrojs/rss": "^4.0.20",
     "@astrojs/sitemap": "^3.7.8",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "animate.css": "^4.1.1",
-    "astro": "^7.4.5",
+    "astro": "^7.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sass": "^1.107.1",
-    "satteri": "^0.11.6"
+    "sass": "^2.3.0",
+    "satteri": "^0.12.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/cloudflare": "^15.0.0-beta.5",
-    "@astrojs/ts-content-mapper": "^0.2.0",
-    "@cloudflare/build-output-utils": "0.9.9",
-    "@cloudflare/config": "0.30.1",
+    "@astrojs/cloudflare": "^15.0.0",
+    "@astrojs/ts-content-mapper": "^0.2.1",
+    "@cloudflare/build-output-utils": "1.0.5",
+    "@cloudflare/config": "1.3.1",
     "@emnapi/runtime": "^1.11.3",
-    "cf": "1.0.0-beta.27",
-    "typescript": "7.0.2",
+    "cf": "1.3.0",
+    "typescript": "7.1.2",
     "vite-plus": "catalog:"
   },
   "resolutions": {
